@@ -261,10 +261,10 @@ test('hashPasscode returns stable non-empty digest', async () => {
   assert.equal(await hashPasscode(''), null);
 });
 
-test('equipment marketplace has all 106 models and 10 non-repeating daily sales', () => {
-  assert.equal(EQUIPMENT_MODELS.length, 106);
+test('equipment marketplace has all 111 models and 10 non-repeating daily sales', () => {
+  assert.equal(EQUIPMENT_MODELS.length, 111);
 
-  // Check all 10 explicitly requested additions + key photo items
+  // Check all 10 explicitly requested additions + 5 NH/Chevy additions + key photo items
   const requiredNames = [
     'Case IH 8230 Combine',
     'John Deere 8520T',
@@ -276,6 +276,11 @@ test('equipment marketplace has all 106 models and 10 non-repeating daily sales'
     'Gleaner 35 ft Header',
     'Gleaner 12 Row Corn Head',
     'Brent Avalanche 1100 Bushel Grain Cart',
+    'New Holland CR 8.90',
+    'NH 40 ft Draper',
+    'NH 12 Row Corn Head',
+    'New Holland TJ530',
+    'Chevy C70 Grain Truck',
     'Case Super M',
     'Case AF11 Combine',
     'John Deere 9RX 710',
@@ -301,7 +306,7 @@ test('equipment marketplace has all 106 models and 10 non-repeating daily sales'
   const dayA = getDailyEquipmentListings('2026-12-21');
   const dayB = getDailyEquipmentListings('2026-12-21');
   assert.deepEqual(dayA, dayB);
-  assert.equal(dayA.length, 212);
+  assert.equal(dayA.length, 222);
 
   // Check 14 consecutive days: exactly DAILY_SALE_COUNT deals each day and ZERO repeat on consecutive days
   let prevSaleModels = new Set();
@@ -330,6 +335,11 @@ test('equipment marketplace has all 106 models and 10 non-repeating daily sales'
     ['challenger 1042', 'challenger'],
     ['fendt 1042', 'fendt'],
     ['s690', 's690'],
+    ['cr 8.90', 'cr 8.90'],
+    ['nh 40ft', '40 ft'],
+    ['nh 12 row', '12 row'],
+    ['tj530', 'tj530'],
+    ['chevy c70', 'c70'],
   ];
   for (const [q, expected] of queries) {
     const found = searchEquipmentListings(dayA, { query: q });
