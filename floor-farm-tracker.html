@@ -1,0 +1,6234 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>1/64 Floor Farm Tracker</title>
+  <meta name="robots" content="noindex, nofollow" />
+  <style>
+:root {
+  --bg: #0f1512;
+  --bg-elevated: #17201b;
+  --card: #1b2620;
+  --card-hover: #213028;
+  --border: #2c3e33;
+  --border-strong: #3d5646;
+  --text: #eef4ef;
+  --muted: #9cb0a2;
+  --accent: #eab308;
+  --accent-soft: rgba(234, 179, 8, 0.14);
+  --green: #4ade80;
+  --green-dark: #16a34a;
+  --green-soft: rgba(74, 222, 128, 0.14);
+  --red: #f87171;
+  --red-dark: #dc2626;
+  --red-soft: rgba(248, 113, 113, 0.14);
+  --blue: #60a5fa;
+  --radius: 14px;
+  --radius-sm: 9px;
+  --shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background:
+    radial-gradient(circle at 12% 0%, rgba(34, 70, 44, 0.4), transparent 45%),
+    radial-gradient(circle at 90% 10%, rgba(161, 98, 7, 0.16), transparent 40%),
+    var(--bg);
+  color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Arial, sans-serif;
+  line-height: 1.45;
+  min-height: 100vh;
+}
+
+.num,
+.kpi-value,
+.crop-price,
+.cash-pill-value,
+.preview-amount {
+  font-variant-numeric: tabular-nums;
+}
+
+.hidden {
+  display: none !important;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.small {
+  font-size: 0.85rem;
+}
+
+.accent-green {
+  color: var(--green);
+}
+
+.app-shell {
+  max-width: 1220px;
+  margin: 0 auto;
+  padding: 18px 18px 48px;
+}
+
+/* Header */
+.topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  background: rgba(23, 32, 27, 0.92);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 14px 18px;
+  box-shadow: var(--shadow);
+}
+
+.topbar-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.brand-icon {
+  width: 42px;
+  height: 42px;
+  border-radius: 11px;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(135deg, #22c55e, #15803d);
+  color: #09130c;
+  flex-shrink: 0;
+}
+
+.brand-title {
+  font-size: 1.15rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+.brand-sub {
+  font-size: 0.82rem;
+  color: var(--muted);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.dot-sep {
+  opacity: 0.6;
+}
+
+.topbar-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.farm-picker-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.farm-select {
+  min-width: 155px;
+  background: #111914;
+  color: var(--text);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  padding: 8px 12px;
+  font-size: 0.95rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cash-pill {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  padding: 6px 14px;
+  background: var(--green-soft);
+  border: 1px solid rgba(74, 222, 128, 0.35);
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.cash-pill:hover {
+  background: rgba(74, 222, 128, 0.22);
+}
+
+.cash-pill.negative {
+  background: var(--red-soft);
+  border-color: rgba(248, 113, 113, 0.45);
+}
+
+.cash-pill.negative:hover {
+  background: rgba(248, 113, 113, 0.22);
+}
+
+.cash-pill.negative .cash-pill-value {
+  color: var(--red);
+}
+
+.cash-pill-label {
+  font-size: 0.68rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+
+.cash-pill-value {
+  font-size: 1.05rem;
+  font-weight: 800;
+  color: var(--green);
+}
+
+.status-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--muted);
+  margin-right: 6px;
+}
+
+.status-dot.locked {
+  background: var(--accent);
+}
+
+/* Tabs */
+.tabs {
+  display: flex;
+  gap: 8px;
+  margin: 18px 0;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 2px;
+  overflow-x: auto;
+}
+
+.tab {
+  appearance: none;
+  background: transparent;
+  color: var(--muted);
+  border: none;
+  border-bottom: 3px solid transparent;
+  padding: 10px 16px;
+  font-size: 0.95rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  transition: color 0.15s, border-color 0.15s;
+}
+
+.tab:hover {
+  color: var(--text);
+}
+
+.tab.active {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+}
+
+.tab-badge {
+  background: var(--border);
+  color: var(--text);
+  font-size: 0.74rem;
+  padding: 1px 7px;
+  border-radius: 999px;
+}
+
+.tab-panel {
+  display: none;
+}
+
+.tab-panel.active {
+  display: block;
+}
+
+/* Section heads & cards */
+.section-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.section-head h2,
+.bin-toolbar h2 {
+  margin: 0 0 2px;
+  font-size: 1.25rem;
+}
+
+.section-head p,
+.bin-toolbar p {
+  margin: 0;
+  font-size: 0.9rem;
+}
+
+.market-note-chip {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 1px solid rgba(234, 179, 8, 0.3);
+  border-radius: 999px;
+  padding: 5px 12px;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 18px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.22);
+}
+
+.subcard {
+  background: #131c17;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 14px;
+}
+
+.card-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.card-head h3,
+.card-head h4,
+.subcard h4 {
+  margin: 0;
+}
+
+/* Crop Grid */
+.crop-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.crop-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 14px;
+  text-align: left;
+  color: var(--text);
+  cursor: pointer;
+  transition: transform 0.12s, border-color 0.15s, background 0.15s;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.crop-card:hover {
+  background: var(--card-hover);
+  border-color: var(--border-strong);
+  transform: translateY(-1px);
+}
+
+.crop-card.selected {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px rgba(234, 179, 8, 0.25);
+  background: #223026;
+}
+
+.crop-card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.crop-name-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.crop-swatch {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.crop-name {
+  font-weight: 800;
+  font-size: 1rem;
+}
+
+.crop-base {
+  font-size: 0.74rem;
+  color: var(--muted);
+}
+
+.signal-badge {
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  padding: 2px 7px;
+  border-radius: 999px;
+}
+
+.signal-HOT {
+  background: rgba(74, 222, 128, 0.22);
+  color: #4ade80;
+}
+
+.signal-HIGH {
+  background: rgba(234, 179, 8, 0.2);
+  color: #fde047;
+}
+
+.signal-LOW {
+  background: rgba(248, 113, 113, 0.2);
+  color: #fca5a5;
+}
+
+.signal-NORMAL {
+  background: rgba(156, 176, 162, 0.14);
+  color: var(--muted);
+}
+
+.crop-price-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.crop-price {
+  font-size: 1.55rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.crop-price small {
+  font-size: 0.8rem;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.delta {
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.delta.up {
+  color: var(--green);
+}
+
+.delta.down {
+  color: var(--red);
+}
+
+.sparkline-wrap {
+  width: 100%;
+  height: 36px;
+}
+
+.sparkline-wrap svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.crop-card-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.78rem;
+  color: var(--muted);
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  padding-top: 7px;
+}
+
+.crop-card-foot strong {
+  color: var(--text);
+}
+
+/* Dispatch Layout */
+.dispatch-layout {
+  display: grid;
+  grid-template-columns: 1.25fr 0.9fr;
+  gap: 16px;
+  align-items: start;
+}
+
+.stack-sm {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.stack-md {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.row-split {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.row-inline {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.row-inline input {
+  flex: 1;
+}
+
+.align-end {
+  display: flex;
+  align-items: flex-end;
+}
+
+.full-width {
+  width: 100%;
+}
+
+.mt-sm {
+  margin-top: 8px;
+}
+
+.field-label {
+  display: block;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--muted);
+  margin-bottom: 5px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.field-label.inline {
+  margin-bottom: 0;
+  white-space: nowrap;
+}
+
+input[type="text"],
+input[type="number"],
+input[type="password"],
+select,
+textarea {
+  width: 100%;
+  background: #101713;
+  color: var(--text);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  font-size: 0.96rem;
+  font-family: inherit;
+}
+
+input:focus,
+select:focus,
+textarea:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px rgba(234, 179, 8, 0.22);
+}
+
+.pill-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.crop-pill {
+  background: #121a15;
+  border: 1px solid var(--border);
+  color: var(--text);
+  border-radius: var(--radius-sm);
+  padding: 9px 10px;
+  cursor: pointer;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-weight: 700;
+  font-size: 0.88rem;
+}
+
+.crop-pill:hover {
+  border-color: var(--border-strong);
+}
+
+.crop-pill.active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+.crop-pill span {
+  font-size: 0.78rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.crop-pill.active span {
+  color: var(--accent);
+}
+
+.quick-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.chip {
+  background: #121a15;
+  color: var(--muted);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.chip:hover {
+  color: var(--text);
+  border-color: var(--border-strong);
+}
+
+.chip.active {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: rgba(234, 179, 8, 0.5);
+}
+
+.dest-toggle {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.dest-btn,
+.adj-btn {
+  background: #121a15;
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 9px 10px;
+  text-align: left;
+  cursor: pointer;
+  font-weight: 800;
+  font-size: 0.86rem;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.dest-btn span,
+.adj-btn span {
+  font-size: 0.72rem;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.dest-btn.active {
+  background: var(--green-soft);
+  border-color: var(--green);
+}
+
+.dest-btn[data-dest="bin"].active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.adj-btn.spend.active {
+  background: var(--red-soft);
+  border-color: var(--red);
+}
+
+.adj-btn.add.active {
+  background: var(--green-soft);
+  border-color: var(--green);
+}
+
+.warn-box {
+  margin: 6px 0 0;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: rgba(234, 179, 8, 0.14);
+  border: 1px solid rgba(234, 179, 8, 0.4);
+  color: #fde047;
+  font-size: 0.84rem;
+}
+
+.checkbox-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  font-size: 0.86rem;
+  cursor: pointer;
+}
+
+.checkbox-row input {
+  width: auto;
+}
+
+.preview-box {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  background: #101713;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  padding: 12px 14px;
+}
+
+.preview-title {
+  font-weight: 700;
+  font-size: 0.92rem;
+}
+
+.preview-amount {
+  font-size: 1.35rem;
+  font-weight: 800;
+  color: var(--green);
+  white-space: nowrap;
+}
+
+.preview-amount.bin-mode {
+  color: var(--accent);
+  font-size: 1rem;
+}
+
+/* Buttons */
+.btn {
+  appearance: none;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  padding: 9px 14px;
+  font-size: 0.92rem;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  transition: filter 0.12s, background 0.12s;
+}
+
+.btn:hover {
+  filter: brightness(1.08);
+}
+
+.btn-sm {
+  padding: 6px 11px;
+  font-size: 0.82rem;
+}
+
+.btn-lg {
+  padding: 12px 18px;
+  font-size: 1rem;
+}
+
+.btn-primary {
+  background: linear-gradient(135deg, #22c55e, #16a34a);
+  color: #06140b;
+}
+
+.btn-secondary {
+  background: #233229;
+  color: var(--text);
+  border-color: var(--border-strong);
+}
+
+.btn-danger {
+  background: linear-gradient(135deg, #ef4444, #dc2626);
+  color: #fff;
+}
+
+.btn-ghost {
+  background: transparent;
+  color: var(--muted);
+  border-color: transparent;
+}
+
+.btn-ghost:hover {
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.btn-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.file-btn {
+  cursor: pointer;
+}
+
+/* KPIs */
+.kpi-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.kpi {
+  background: #121a15;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 12px;
+}
+
+.kpi-label {
+  font-size: 0.74rem;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.kpi-value {
+  font-size: 1.35rem;
+  font-weight: 800;
+  margin-top: 2px;
+}
+
+.kpi-sub {
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+/* Tables */
+.table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.88rem;
+}
+
+.data-table th,
+.data-table td {
+  text-align: left;
+  padding: 9px 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.data-table.compact th,
+.data-table.compact td {
+  padding: 7px 6px;
+}
+
+.data-table th {
+  font-size: 0.74rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  font-weight: 700;
+}
+
+.data-table th.num,
+.data-table td.num {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  background: rgba(156, 176, 162, 0.16);
+  color: var(--text);
+}
+
+.badge-green {
+  background: var(--green-soft);
+  color: var(--green);
+}
+
+.badge-amber {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.badge-red {
+  background: var(--red-soft);
+  color: var(--red);
+}
+
+/* Bins View */
+.bin-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 12px;
+}
+
+.bin-count-control {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.stepper {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.stepper input {
+  width: 66px;
+  text-align: center;
+  padding: 6px 8px;
+  font-weight: 700;
+}
+
+.bin-summary-strip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.strip-item {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 12px 14px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+
+.bins-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(245px, 1fr));
+  gap: 14px;
+}
+
+.bin-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 15px;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+
+.bin-card.filled {
+  border-color: rgba(234, 179, 8, 0.45);
+}
+
+.bin-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.bin-title {
+  font-size: 1.05rem;
+  font-weight: 800;
+}
+
+.bin-visual {
+  position: relative;
+  height: 112px;
+  border-radius: 10px 10px 6px 6px;
+  background:
+    repeating-linear-gradient(
+      to bottom,
+      rgba(255, 255, 255, 0.04) 0px,
+      rgba(255, 255, 255, 0.04) 2px,
+      transparent 2px,
+      transparent 16px
+    ),
+    #111914;
+  border: 1px solid var(--border-strong);
+  overflow: hidden;
+  display: flex;
+  align-items: flex-end;
+}
+
+.bin-roof {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 18px;
+  background: linear-gradient(to bottom, #3b4a42, #222c27);
+  border-bottom: 1px solid var(--border-strong);
+  z-index: 2;
+}
+
+.bin-fill {
+  width: 100%;
+  transition: height 0.25s ease;
+  opacity: 0.85;
+}
+
+.bin-visual-label {
+  position: absolute;
+  inset: 18px 0 0 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  z-index: 3;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.9);
+  pointer-events: none;
+}
+
+.bin-visual-bu {
+  font-size: 1.25rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.bin-visual-crop {
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.bin-meta-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.84rem;
+  color: var(--muted);
+}
+
+.bin-meta-row strong {
+  color: var(--text);
+}
+
+/* Equipment Market (MarketBook-style) */
+.market-header-card {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 12px;
+}
+
+.market-header-card h2 {
+  margin: 0 0 2px;
+  font-size: 1.25rem;
+}
+
+.market-header-card p {
+  margin: 0;
+  font-size: 0.9rem;
+}
+
+.market-subtabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.subtab {
+  appearance: none;
+  background: #121a15;
+  color: var(--muted);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 8px 13px;
+  font-size: 0.88rem;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.subtab:hover {
+  color: var(--text);
+  border-color: var(--border-strong);
+}
+
+.subtab.active {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: rgba(234, 179, 8, 0.55);
+}
+
+.equip-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.daily-sales-banner {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  background: linear-gradient(135deg, rgba(234, 179, 8, 0.16), rgba(34, 197, 94, 0.12));
+  border: 1px solid rgba(234, 179, 8, 0.5);
+  border-radius: var(--radius);
+  padding: 13px 16px;
+  margin-bottom: 12px;
+}
+
+.daily-sales-title {
+  font-size: 1.02rem;
+  font-weight: 800;
+  color: #fde047;
+}
+
+.btn-sale {
+  background: linear-gradient(135deg, #facc15, #eab308);
+  color: #111812;
+  border-color: rgba(234, 179, 8, 0.8);
+}
+
+.btn-sale.active {
+  background: linear-gradient(135deg, #4ade80, #16a34a);
+  color: #06140b;
+  border-color: rgba(74, 222, 128, 0.8);
+}
+
+.equip-card.on-sale {
+  border-color: rgba(234, 179, 8, 0.65);
+  box-shadow: 0 0 0 1px rgba(234, 179, 8, 0.28), 0 8px 24px rgba(0, 0, 0, 0.28);
+  background: linear-gradient(180deg, rgba(234, 179, 8, 0.08), var(--card) 42%);
+}
+
+.sale-badge {
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #facc15;
+  color: #101712;
+}
+
+.equip-price-stack {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.equip-old-price {
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: var(--muted);
+  text-decoration: line-through;
+  font-variant-numeric: tabular-nums;
+}
+
+.equip-price.sale-price {
+  color: #fde047;
+}
+
+.equip-search-row {
+  display: grid;
+  grid-template-columns: 2fr repeat(3, minmax(140px, 0.85fr));
+  gap: 10px;
+  align-items: center;
+}
+
+.search-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.search-input-wrap input {
+  flex: 1;
+}
+
+.equip-cat-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+
+.equip-result-count {
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.equip-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.equip-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-top: 4px solid var(--brand-color, var(--border-strong));
+  border-radius: var(--radius);
+  padding: 15px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  transition: transform 0.12s, border-color 0.15s, background 0.15s;
+}
+
+.equip-card:hover {
+  background: var(--card-hover);
+  border-color: var(--border-strong);
+  border-top-color: var(--brand-color, var(--accent));
+  transform: translateY(-1px);
+}
+
+.equip-card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.equip-brand-tag {
+  font-size: 0.72rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text);
+  opacity: 0.9;
+}
+
+.equip-badges {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.cond-badge {
+  font-size: 0.68rem;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 999px;
+}
+
+.cond-new {
+  background: rgba(74, 222, 128, 0.2);
+  color: #4ade80;
+}
+
+.cond-excellent {
+  background: rgba(96, 165, 250, 0.2);
+  color: #93c5fd;
+}
+
+.cond-good {
+  background: rgba(234, 179, 8, 0.2);
+  color: #fde047;
+}
+
+.cond-fair {
+  background: rgba(156, 176, 162, 0.16);
+  color: var(--muted);
+}
+
+.equip-title {
+  font-size: 1rem;
+  font-weight: 800;
+  line-height: 1.3;
+  margin: 0;
+}
+
+.equip-specs {
+  font-size: 0.82rem;
+  color: var(--muted);
+  line-height: 1.4;
+}
+
+.equip-meta-strip {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 0.78rem;
+  color: var(--muted);
+  background: #121a15;
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  border-radius: var(--radius-sm);
+  padding: 6px 9px;
+}
+
+.equip-price-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 4px;
+}
+
+.equip-price {
+  font-size: 1.38rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+.equip-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.equip-empty {
+  grid-column: 1 / -1;
+  text-align: center;
+  padding: 36px 20px;
+  background: var(--card);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius);
+}
+
+/* Bank View */
+.bank-top-grid {
+  display: grid;
+  grid-template-columns: 0.85fr 1.15fr;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.ledger-head {
+  gap: 10px;
+}
+
+.filter-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* Modals & Overlays */
+.modal,
+.lock-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: rgba(5, 9, 7, 0.78);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.modal-card,
+.lock-card {
+  width: 100%;
+  max-width: 480px;
+  max-height: 90vh;
+  overflow-y: auto;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  padding: 20px;
+  box-shadow: var(--shadow);
+}
+
+.modal-wide {
+  max-width: 580px;
+}
+
+.modal-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.modal-head h3 {
+  margin: 0;
+}
+
+.divider {
+  border: none;
+  border-top: 1px solid var(--border);
+  margin: 14px 0;
+}
+
+.farm-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: #121a15;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 9px 10px;
+}
+
+.farm-row input {
+  padding: 6px 9px;
+  font-size: 0.9rem;
+}
+
+.lock-card {
+  text-align: center;
+}
+
+.lock-badge {
+  display: inline-block;
+  margin-bottom: 8px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 0.75rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.share-banner {
+  background: #1e2d24;
+  border-bottom: 1px solid var(--accent);
+  padding: 10px 18px;
+}
+
+.share-banner-inner {
+  max-width: 1220px;
+  margin: 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+
+.short-link-input {
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 0.85rem;
+  color: var(--green);
+}
+
+.share-textarea {
+  margin-top: 8px;
+  font-size: 0.78rem;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  resize: vertical;
+}
+
+.error-text {
+  color: var(--red);
+  font-size: 0.86rem;
+  font-weight: 600;
+  margin: 6px 0 0;
+}
+
+.toast {
+  position: fixed;
+  bottom: 20px;
+  right: 20px;
+  z-index: 80;
+  background: #1e2f24;
+  border: 1px solid var(--green);
+  color: var(--text);
+  border-radius: var(--radius-sm);
+  padding: 11px 16px;
+  font-weight: 700;
+  box-shadow: var(--shadow);
+  max-width: 380px;
+}
+
+.toast.error {
+  border-color: var(--red);
+}
+
+/* Responsive */
+@media (max-width: 980px) {
+  .crop-grid,
+  .equip-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .equip-search-row {
+    grid-template-columns: 1fr 1fr;
+  }
+  .search-input-wrap {
+    grid-column: 1 / -1;
+  }
+  .dispatch-layout,
+  .bank-top-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .app-shell {
+    padding: 12px 12px 40px;
+  }
+  .crop-grid,
+  .equip-grid,
+  .equip-search-row,
+  .pill-grid,
+  .row-split,
+  .bin-summary-strip {
+    grid-template-columns: 1fr;
+  }
+  .topbar-controls {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .farm-picker-wrap {
+    width: 100%;
+  }
+  .farm-select {
+    flex: 1;
+  }
+  .cash-pill {
+    flex: 1;
+    align-items: flex-start;
+  }
+}
+
+</style>
+</head>
+<body>
+  <!-- Private Passcode Lock Screen -->
+  <div id="lockScreen" class="lock-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="lockTitle">
+    <div class="lock-card">
+      <div class="lock-badge">Private Farm Book</div>
+      <h1 id="lockTitle">1/64 Floor Farm Tracker</h1>
+      <p class="muted">Enter your shared family passcode to unlock your farms and grain market.</p>
+      <form id="unlockForm" class="stack-sm">
+        <input id="unlockInput" type="password" autocomplete="current-password" placeholder="Enter passcode" required />
+        <button type="submit" class="btn btn-primary btn-lg">Unlock</button>
+      </form>
+      <p id="unlockError" class="error-text hidden"></p>
+    </div>
+  </div>
+
+  <!-- Shared Snapshot Import Banner -->
+  <div id="shareImportBanner" class="share-banner hidden">
+    <div class="share-banner-inner">
+      <span id="shareImportText">A shared farm snapshot link was opened.</span>
+      <div class="btn-row">
+        <button id="btnImportSharedMerge" class="btn btn-primary btn-sm" type="button">Add / Update Farms</button>
+        <button id="btnImportSharedReplace" class="btn btn-secondary btn-sm" type="button">Replace All</button>
+        <button id="btnDismissShared" class="btn btn-ghost btn-sm" type="button">Dismiss</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="topbar-brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 2L4 7v15h16V7l-8-5z" />
+            <path d="M4 11h16" />
+            <path d="M4 15h16" />
+            <path d="M9 22v-4h6v4" />
+          </svg>
+        </div>
+        <div>
+          <div class="brand-title">1/64 Floor Farm Tracker</div>
+          <div class="brand-sub">
+            <span id="marketDateLabel">Today</span>
+            <span class="dot-sep">•</span>
+            <span id="marketCountdown">New prices in --:--:--</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="topbar-controls">
+        <div class="farm-picker-wrap">
+          <label class="sr-only" for="farmSelect">Select farm</label>
+          <select id="farmSelect" class="farm-select" title="Switch active farm"></select>
+          <button id="btnManageFarms" class="btn btn-secondary btn-sm" type="button" title="Add, rename, or remove farms">Farms</button>
+        </div>
+
+        <button id="cashPill" class="cash-pill" type="button" title="Click to set starting cash or log equipment">
+          <span class="cash-pill-label">Cash Balance</span>
+          <span id="headerCashValue" class="cash-pill-value">$0.00</span>
+        </button>
+
+        <button id="btnOpenShare" class="btn btn-secondary btn-sm" type="button">
+          <span id="lockStatusDot" class="status-dot"></span>
+          Private &amp; Share
+        </button>
+      </div>
+    </header>
+
+    <!-- Navigation Tabs -->
+    <nav class="tabs" role="tablist" aria-label="Main sections">
+      <button class="tab active" data-tab="elevator" role="tab" aria-selected="true" type="button">
+        Elevator &amp; Dispatch
+      </button>
+      <button class="tab" data-tab="bins" role="tab" aria-selected="false" type="button">
+        Home Grain Bins
+        <span id="tabBinBadge" class="tab-badge">4</span>
+      </button>
+      <button class="tab" data-tab="equipment" role="tab" aria-selected="false" type="button">
+        Equipment Market
+        <span id="tabEquipBadge" class="tab-badge">0</span>
+      </button>
+      <button class="tab" data-tab="bank" role="tab" aria-selected="false" type="button">
+        Bank &amp; Equipment
+      </button>
+    </nav>
+
+    <main class="main-content">
+      <!-- TAB 1: ELEVATOR & DISPATCH -->
+      <section id="tab-elevator" class="tab-panel active" role="tabpanel">
+        <div class="section-head">
+          <div>
+            <h2>Today's Grain Elevator Bids</h2>
+            <p class="muted">Real Prairie average prices × 3, shifting automatically every calendar day.</p>
+          </div>
+          <div class="market-note-chip">Both brothers see the exact same daily prices</div>
+        </div>
+
+        <div id="cropBoardGrid" class="crop-grid"></div>
+
+        <div class="dispatch-layout">
+          <!-- Log a Truckload Card -->
+          <section class="card dispatch-card">
+            <div class="card-head">
+              <h3>Log a Truckload</h3>
+              <span class="muted small">Default truck: 1,100 bu</span>
+            </div>
+
+            <form id="loadForm" class="stack-md">
+              <div>
+                <label class="field-label">1. Select Crop</label>
+                <div id="cropSelectPills" class="pill-grid"></div>
+              </div>
+
+              <div class="row-split">
+                <div>
+                  <label class="field-label" for="loadBushels">2. Bushels in Truck</label>
+                  <input id="loadBushels" type="number" min="1" step="1" value="1100" required />
+                  <div class="quick-chips">
+                    <button type="button" class="chip" data-bu="550">550</button>
+                    <button type="button" class="chip" data-bu="850">850</button>
+                    <button type="button" class="chip active" data-bu="1100">1,100</button>
+                    <button type="button" class="chip" data-bu="1500">1,500</button>
+                  </div>
+                </div>
+
+                <div>
+                  <label class="field-label">3. Destination</label>
+                  <div class="dest-toggle">
+                    <button type="button" class="dest-btn active" data-dest="elevator">
+                      Grain Elevator
+                      <span>Get Paid Today</span>
+                    </button>
+                    <button type="button" class="dest-btn" data-dest="bin">
+                      Home Grain Bin
+                      <span>Store ($0 Paid)</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div id="binPickerGroup" class="hidden">
+                <label class="field-label" for="loadBinSelect">Choose Home Bin</label>
+                <select id="loadBinSelect"></select>
+                <p id="binMixWarning" class="warn-box hidden"></p>
+                <label id="binMixConfirmWrap" class="checkbox-row hidden">
+                  <input id="binMixConfirm" type="checkbox" />
+                  <span>Yes, mix into this bin anyway</span>
+                </label>
+              </div>
+
+              <div>
+                <label class="field-label" for="loadNote">Optional Note (field, truck, etc.)</label>
+                <input id="loadNote" type="text" placeholder="e.g. North quarter field, Kenworth semi" />
+              </div>
+
+              <div id="loadPreview" class="preview-box">
+                <div>
+                  <div id="loadPreviewTitle" class="preview-title">Payout to My Farm</div>
+                  <div id="loadPreviewSub" class="muted small">1,100 bu Soybeans @ $39.00/bu</div>
+                </div>
+                <div id="loadPreviewAmount" class="preview-amount">+$42,900.00</div>
+              </div>
+
+              <button id="btnRecordLoad" type="submit" class="btn btn-primary btn-lg">
+                Deliver Load to Elevator
+              </button>
+            </form>
+          </section>
+
+          <!-- Haul Summary Card -->
+          <aside class="stack-md">
+            <section class="card">
+              <div class="card-head">
+                <h3 id="summaryFarmTitle">Farm Haul Summary</h3>
+              </div>
+              <div class="kpi-grid">
+                <div class="kpi">
+                  <div class="kpi-label">Loads to Elevator</div>
+                  <div id="kpiElevLoads" class="kpi-value">0</div>
+                  <div id="kpiElevBu" class="kpi-sub">0 bu sold</div>
+                </div>
+                <div class="kpi">
+                  <div class="kpi-label">Loads to Home Bins</div>
+                  <div id="kpiBinLoads" class="kpi-value">0</div>
+                  <div id="kpiBinBu" class="kpi-sub">0 bu hauled home</div>
+                </div>
+                <div class="kpi">
+                  <div class="kpi-label">Total Grain Revenue</div>
+                  <div id="kpiRevenue" class="kpi-value">$0</div>
+                  <div id="kpiTotalLoads" class="kpi-sub">0 total loads</div>
+                </div>
+                <div class="kpi">
+                  <div class="kpi-label">Stored Grain Value</div>
+                  <div id="kpiStoredValue" class="kpi-value">$0</div>
+                  <div id="kpiStoredBu" class="kpi-sub">0 bu in bins now</div>
+                </div>
+              </div>
+            </section>
+
+            <section class="card">
+              <div class="card-head">
+                <h3>Loads by Crop</h3>
+              </div>
+              <div class="table-wrap">
+                <table class="data-table compact">
+                  <thead>
+                    <tr>
+                      <th>Crop</th>
+                      <th class="num">Elevator</th>
+                      <th class="num">To Bins</th>
+                      <th class="num">In Bins</th>
+                    </tr>
+                  </thead>
+                  <tbody id="cropBreakdownBody"></tbody>
+                </table>
+              </div>
+            </section>
+          </aside>
+        </div>
+      </section>
+
+      <!-- TAB 2: HOME GRAIN BINS -->
+      <section id="tab-bins" class="tab-panel" role="tabpanel">
+        <div class="card bin-toolbar">
+          <div>
+            <h2>Home Grain Bins</h2>
+            <p class="muted">Track loads hauled home (no payout until you haul them to the elevator).</p>
+          </div>
+
+          <div class="bin-count-control">
+            <label for="binCountInput" class="field-label inline">Bins at home:</label>
+            <div class="stepper">
+              <button id="btnBinMinus" class="btn btn-secondary btn-sm" type="button" aria-label="Decrease bins">−</button>
+              <input id="binCountInput" type="number" min="1" max="30" value="4" />
+              <button id="btnBinPlus" class="btn btn-secondary btn-sm" type="button" aria-label="Increase bins">+</button>
+            </div>
+            <button id="btnApplyBinCount" class="btn btn-primary btn-sm" type="button">Apply</button>
+          </div>
+        </div>
+
+        <div class="bin-summary-strip">
+          <div class="strip-item">
+            <span class="muted">Stored Bushels</span>
+            <strong id="binsTotalBushels">0 bu</strong>
+          </div>
+          <div class="strip-item">
+            <span class="muted">Stored Loads</span>
+            <strong id="binsTotalLoads">0 loads</strong>
+          </div>
+          <div class="strip-item">
+            <span class="muted">Value at Today's Prices</span>
+            <strong id="binsTotalValue" class="accent-green">$0.00</strong>
+          </div>
+        </div>
+
+        <p id="binToolbarError" class="error-text hidden"></p>
+
+        <div id="binsGrid" class="bins-grid"></div>
+      </section>
+
+      <!-- TAB 3: EQUIPMENT MARKET (MarketBook-style) -->
+      <section id="tab-equipment" class="tab-panel" role="tabpanel">
+        <div class="card market-header-card">
+          <div>
+            <h2>Equipment Market</h2>
+            <p class="muted">Browse &amp; search MarketBook-style listings — click Buy or Sell to update your account instantly.</p>
+          </div>
+          <div class="market-subtabs" role="tablist" aria-label="Equipment views">
+            <button type="button" class="subtab active" data-equip-view="browse">
+              Browse MarketBook
+              <span id="equipBrowseCount" class="tab-badge">0</span>
+            </button>
+            <button type="button" class="subtab" data-equip-view="shed">
+              My Equipment Shed
+              <span id="equipShedCount" class="tab-badge">0</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Browse View -->
+        <div id="equipBrowseView">
+          <div class="daily-sales-banner">
+            <div class="daily-sales-info">
+              <div class="daily-sales-title" id="dailySalesTitle">Today's Daily Equipment Sales</div>
+              <div class="muted small" id="dailySalesSub">10 different vehicles are discounted 15%–35% every day — rotates automatically at midnight.</div>
+            </div>
+            <button id="btnToggleSaleOnly" type="button" class="btn btn-sale btn-sm">
+              Show Only Today's Sales (10)
+            </button>
+          </div>
+
+          <div class="card equip-toolbar">
+            <div class="equip-search-row">
+              <div class="search-input-wrap">
+                <input id="equipSearch" type="text" placeholder="Search 8230, JD 8520T, S690, Gleaner, Fendt 1042, Challenger, Brent..." autocomplete="off" />
+                <button id="btnClearEquipSearch" type="button" class="btn btn-ghost btn-sm hidden" aria-label="Clear search">Clear</button>
+              </div>
+              <select id="equipBrandFilter" aria-label="Filter by brand"></select>
+              <select id="equipConditionFilter" aria-label="Filter by condition">
+                <option value="all">All Conditions</option>
+                <option value="New">New</option>
+                <option value="Used - Excellent">Used - Excellent</option>
+                <option value="Used - Good">Used - Good</option>
+                <option value="Used - Fair">Used - Fair</option>
+              </select>
+              <select id="equipSort" aria-label="Sort listings">
+                <option value="sale-first">Sort: On Sale First</option>
+                <option value="featured">Sort: Featured</option>
+                <option value="price-asc">Price: Low → High</option>
+                <option value="price-desc">Price: High → Low</option>
+                <option value="year-desc">Year: Newest</option>
+                <option value="year-asc">Year: Oldest</option>
+              </select>
+            </div>
+
+            <div class="equip-cat-row">
+              <div id="equipCategoryChips" class="filter-pills"></div>
+              <span id="equipResultCount" class="muted small equip-result-count"></span>
+            </div>
+          </div>
+
+          <div id="equipGrid" class="equip-grid"></div>
+        </div>
+
+        <!-- My Equipment Shed View -->
+        <div id="equipShedView" class="hidden">
+          <div class="bin-summary-strip">
+            <div class="strip-item">
+              <span class="muted">Owned Units</span>
+              <strong id="shedTotalUnits">0 units</strong>
+            </div>
+            <div class="strip-item">
+              <span class="muted">Total Fleet Value</span>
+              <strong id="shedTotalValue" class="accent-green">$0</strong>
+            </div>
+            <div class="strip-item">
+              <span class="muted">Need more gear?</span>
+              <button type="button" class="btn btn-primary btn-sm" id="btnBackToMarket">Browse Listings</button>
+            </div>
+          </div>
+          <div id="shedGrid" class="equip-grid"></div>
+        </div>
+      </section>
+
+      <!-- TAB 4: BANK & EQUIPMENT -->
+      <section id="tab-bank" class="tab-panel" role="tabpanel">
+        <div class="bank-top-grid">
+          <!-- Set Starting / Current Cash -->
+          <section class="card">
+            <div class="card-head">
+              <h3>Starting / Current Cash</h3>
+              <span id="bankBalanceBadge" class="badge badge-green">$0.00</span>
+            </div>
+            <p class="muted small">Choose the money you already have in your farm account.</p>
+            <form id="setCashForm" class="stack-sm">
+              <div>
+                <label class="field-label" for="setCashInput">Set Account Balance ($)</label>
+                <input id="setCashInput" type="number" step="0.01" placeholder="e.g. 250000" required />
+              </div>
+              <div>
+                <label class="field-label" for="setCashNote">Note (optional)</label>
+                <input id="setCashNote" type="text" placeholder="Starting cash" value="Starting / adjusted balance" />
+              </div>
+              <button type="submit" class="btn btn-secondary">Set Cash Balance</button>
+            </form>
+          </section>
+
+          <!-- Add / Subtract Equipment Money -->
+          <section class="card">
+            <div class="card-head">
+              <h3>Buy / Sell Equipment &amp; Adjust Money</h3>
+            </div>
+            <form id="cashAdjustForm" class="stack-sm">
+              <div class="dest-toggle">
+                <button type="button" class="adj-btn active spend" data-kind="spend">
+                  − Spend Money
+                  <span>Buy equipment, land, fuel</span>
+                </button>
+                <button type="button" class="adj-btn add" data-kind="add">
+                  + Add Money
+                  <span>Sell equipment, custom work</span>
+                </button>
+              </div>
+
+              <div>
+                <label class="field-label">Category</label>
+                <div id="categoryChips" class="quick-chips"></div>
+              </div>
+
+              <div class="row-split">
+                <div>
+                  <label class="field-label" for="adjAmount">Amount ($)</label>
+                  <input id="adjAmount" type="number" min="0.01" step="0.01" placeholder="e.g. 45000" required />
+                </div>
+                <div>
+                  <label class="field-label" for="adjNote">Description</label>
+                  <input id="adjNote" type="text" placeholder="e.g. 1/64 John Deere 9RX" />
+                </div>
+              </div>
+
+              <button id="btnAdjSubmit" type="submit" class="btn btn-danger">− Record Expense</button>
+            </form>
+          </section>
+        </div>
+
+        <!-- Full Ledger -->
+        <section class="card">
+          <div class="card-head ledger-head">
+            <h3>History &amp; Ledger</h3>
+            <div class="filter-pills" id="ledgerFilters">
+              <button type="button" class="chip active" data-filter="all">All</button>
+              <button type="button" class="chip" data-filter="elevator">Elevator Sales</button>
+              <button type="button" class="chip" data-filter="bins">Home Bins</button>
+              <button type="button" class="chip" data-filter="money">Equipment &amp; Cash</button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Type</th>
+                  <th>Details</th>
+                  <th class="num">Amount</th>
+                  <th class="num">Undo</th>
+                </tr>
+              </thead>
+              <tbody id="ledgerBody"></tbody>
+            </table>
+          </div>
+        </section>
+      </section>
+    </main>
+  </div>
+
+  <!-- MODAL: Manage Farms -->
+  <div id="farmsModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="farmsModalTitle">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="farmsModalTitle">Manage Farms</h3>
+        <button class="btn btn-ghost btn-sm" data-close-modal="farmsModal" type="button">Close</button>
+      </div>
+      <div id="farmsList" class="stack-sm"></div>
+      <hr class="divider" />
+      <form id="addFarmForm" class="stack-sm">
+        <h4>Add a New Farm</h4>
+        <div class="row-split">
+          <div>
+            <label class="field-label" for="newFarmName">Farm Name</label>
+            <input id="newFarmName" type="text" placeholder="e.g. Cousin's Farm" required />
+          </div>
+          <div>
+            <label class="field-label" for="newFarmCash">Starting Cash ($)</label>
+            <input id="newFarmCash" type="number" step="0.01" value="0" />
+          </div>
+        </div>
+        <div class="row-split">
+          <div>
+            <label class="field-label" for="newFarmBins">Home Bins</label>
+            <input id="newFarmBins" type="number" min="1" max="30" value="4" />
+          </div>
+          <div class="align-end">
+            <button type="submit" class="btn btn-primary full-width">+ Add Farm</button>
+          </div>
+        </div>
+      </form>
+      <p id="farmsModalError" class="error-text hidden"></p>
+    </div>
+  </div>
+
+  <!-- MODAL: Sell Load from Bin -->
+  <div id="sellBinModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="sellBinTitle">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="sellBinTitle">Haul Load from Bin to Elevator</h3>
+        <button class="btn btn-ghost btn-sm" data-close-modal="sellBinModal" type="button">Close</button>
+      </div>
+      <form id="sellBinForm" class="stack-sm">
+        <p id="sellBinInfo" class="muted"></p>
+        <div>
+          <label class="field-label" for="sellBinBushels">Bushels to Haul Out</label>
+          <input id="sellBinBushels" type="number" min="1" step="1" required />
+          <div class="quick-chips">
+            <button type="button" class="chip" id="sellBinQuickLoad">1,100 bu</button>
+            <button type="button" class="chip" id="sellBinQuickAll">All in Bin</button>
+          </div>
+        </div>
+        <div>
+          <label class="field-label" for="sellBinNote">Note (optional)</label>
+          <input id="sellBinNote" type="text" placeholder="e.g. Hauling out at high price" />
+        </div>
+        <div class="preview-box">
+          <div>
+            <div class="preview-title">Today's Elevator Payout</div>
+            <div id="sellBinPreviewSub" class="muted small"></div>
+          </div>
+          <div id="sellBinPreviewAmount" class="preview-amount">+$0.00</div>
+        </div>
+        <button type="submit" class="btn btn-primary btn-lg">Sell at Today's Price</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: Edit Bin Details -->
+  <div id="editBinModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="editBinTitle">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="editBinTitle">Edit Bin</h3>
+        <button class="btn btn-ghost btn-sm" data-close-modal="editBinModal" type="button">Close</button>
+      </div>
+      <form id="editBinForm" class="stack-sm">
+        <div>
+          <label class="field-label" for="editBinName">Bin Label</label>
+          <input id="editBinName" type="text" required />
+        </div>
+        <div>
+          <label class="field-label" for="editBinCap">Bin Capacity (bushels)</label>
+          <input id="editBinCap" type="number" min="100" step="100" required />
+        </div>
+        <button type="submit" class="btn btn-primary">Save Bin</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: Private & Share -->
+  <div id="shareModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="shareModalTitle">
+    <div class="modal-card modal-wide">
+      <div class="modal-head">
+        <h3 id="shareModalTitle">Private Access &amp; Share with Your Brother</h3>
+        <button class="btn btn-ghost btn-sm" data-close-modal="shareModal" type="button">Close</button>
+      </div>
+
+      <div class="stack-md">
+        <!-- Short Share Link -->
+        <div class="subcard">
+          <h4>1. Share Short Link with Your Brother</h4>
+          <p class="muted small">Send this short link — you both automatically see the exact same daily grain prices and daily equipment sales, while each device keeps its own private save.</p>
+          <div class="row-inline">
+            <input id="shortLinkBox" type="text" class="short-link-input" readonly aria-label="Short link to share" />
+            <button id="btnCopyShortLink" class="btn btn-primary btn-sm" type="button">Copy Short Link</button>
+          </div>
+        </div>
+
+        <!-- Private Passcode -->
+        <div class="subcard">
+          <div class="card-head">
+            <h4>2. Private Family Passcode</h4>
+            <span id="passcodeBadge" class="badge">Unlocked</span>
+          </div>
+          <p class="muted small">Protect this tracker so only you and your brother can open it on a shared device or link.</p>
+          <form id="passcodeForm" class="row-inline">
+            <input id="passcodeInput" type="password" placeholder="New passcode (e.g. 4-digit PIN or word)" />
+            <button type="submit" class="btn btn-primary btn-sm">Save Passcode</button>
+          </form>
+          <div class="btn-row mt-sm">
+            <button id="btnLockNow" class="btn btn-secondary btn-sm hidden" type="button">Lock Now</button>
+            <button id="btnRemovePasscode" class="btn btn-ghost btn-sm hidden" type="button">Remove Passcode</button>
+          </div>
+        </div>
+
+        <!-- Export / Import Backup & Optional Compact Sync -->
+        <div class="subcard">
+          <h4>3. Backup / Copy Your Save to Another Device</h4>
+          <p class="muted small">Export a backup file to save your progress or transfer your exact farms, cash, bins, and shed to your brother's computer.</p>
+          <div class="btn-row">
+            <button id="btnExportJson" class="btn btn-secondary btn-sm" type="button">Export Backup JSON</button>
+            <label class="btn btn-secondary btn-sm file-btn">
+              Import Backup JSON
+              <input id="importJsonInput" type="file" accept=".json,application/json" hidden />
+            </label>
+            <button id="btnGenShareLink" class="btn btn-ghost btn-sm" type="button">Copy Compact Sync Code</button>
+          </div>
+          <textarea id="shareLinkBox" class="share-textarea hidden" readonly rows="3"></textarea>
+          <p id="shareLinkHint" class="muted small hidden">If you opened this as a local file, send the backup JSON file above or open the published short link.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script>
+(function() {
+'use strict';
+
+// --- market.js ---
+const EPOCH_DATE = '2025-01-01';
+const CROPS = [
+  {
+    id: 'soybeans',
+    name: 'Soybeans',
+    short: 'Beans',
+    realAvg: 13.0,
+    basePrice: 39.0,
+    color: '#84cc16',
+    seed: 101,
+  },
+  {
+    id: 'corn',
+    name: 'Corn',
+    short: 'Corn',
+    realAvg: 5.5,
+    basePrice: 16.5,
+    color: '#facc15',
+    seed: 202,
+  },
+  {
+    id: 'wheat',
+    name: 'Wheat',
+    short: 'Wheat',
+    realAvg: 7.5,
+    basePrice: 22.5,
+    color: '#f59e0b',
+    seed: 303,
+  },
+  {
+    id: 'canola',
+    name: 'Canola',
+    short: 'Canola',
+    realAvg: 15.5,
+    basePrice: 46.5,
+    color: '#fde047',
+    seed: 404,
+  },
+  {
+    id: 'oats',
+    name: 'Oats',
+    short: 'Oats',
+    realAvg: 4.5,
+    basePrice: 13.5,
+    color: '#d6b37c',
+    seed: 505,
+  },
+  {
+    id: 'flax',
+    name: 'Flax',
+    short: 'Flax',
+    realAvg: 17.0,
+    basePrice: 51.0,
+    color: '#60a5fa',
+    seed: 606,
+  },
+];
+const CROP_MAP = Object.fromEntries(CROPS.map((c) => [c.id, c]));
+
+const MS_PER_DAY = 86400000;
+const EPOCH_UTC_MS = Date.UTC(2025, 0, 1);
+
+function pad2(n) {
+  return String(n).padStart(2, '0');
+}
+function getLocalDateStr(date = new Date()) {
+  const d = date instanceof Date ? date : new Date(date);
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+}
+function parseDateStrUTC(dateStr) {
+  const parts = String(dateStr || '').split('-').map(Number);
+  if (parts.length !== 3 || parts.some((p) => !Number.isFinite(p))) {
+    const today = getLocalDateStr();
+    return parseDateStrUTC(today);
+  }
+  return Date.UTC(parts[0], parts[1] - 1, parts[2]);
+}
+function addDays(dateStr, deltaDays) {
+  const ms = parseDateStrUTC(dateStr) + Math.round(deltaDays) * MS_PER_DAY;
+  const d = new Date(ms);
+  return `${d.getUTCFullYear()}-${pad2(d.getUTCMonth() + 1)}-${pad2(d.getUTCDate())}`;
+}
+function dayIndexFromDateStr(dateStr) {
+  const ms = parseDateStrUTC(dateStr);
+  return Math.round((ms - EPOCH_UTC_MS) / MS_PER_DAY);
+}
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return function next() {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function hashSeed(dayIdx, cropSeed) {
+  let h = (Math.imul(dayIdx | 0, 0x9e3779b1) ^ Math.imul(cropSeed | 0, 0x85ebca6b)) >>> 0;
+  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35) >>> 0;
+  return (h ^ (h >>> 16)) >>> 0;
+}
+
+function roundToQuarter(val) {
+  return Math.round(val * 4) / 4;
+}
+
+function clamp(val, min, max) {
+  return Math.min(max, Math.max(min, val));
+}
+
+function computeCropSeries(crop, maxDayIdx) {
+  const target = Math.max(0, maxDayIdx);
+  const minP = roundToQuarter(crop.basePrice * 0.68);
+  const maxP = roundToQuarter(crop.basePrice * 1.36);
+  const nudgeStep = crop.basePrice >= 30 ? 0.5 : 0.25;
+
+  const prices = new Array(target + 1);
+  let prev = crop.basePrice;
+
+  for (let day = 0; day <= target; day++) {
+    const rng = mulberry32(hashSeed(day, crop.seed));
+    // Sum of 3 uniforms centered at 0 approximates a bell curve in [-1.5, 1.5]
+    const approxNormal = (rng() + rng() + rng() - 1.5) * 1.15;
+    const raw =
+      crop.basePrice +
+      0.52 * (prev - crop.basePrice) +
+      approxNormal * 0.17 * crop.basePrice;
+
+    let price = roundToQuarter(clamp(raw, minP, maxP));
+
+    if (day > 0 && price === prev) {
+      const dir = rng() >= 0.5 ? 1 : -1;
+      let nudged = roundToQuarter(prev + dir * nudgeStep);
+      if (nudged > maxP || nudged < minP) {
+        nudged = roundToQuarter(prev - dir * nudgeStep);
+      }
+      price = clamp(nudged, minP, maxP);
+    }
+
+    prices[day] = Number(price.toFixed(2));
+    prev = prices[day];
+  }
+
+  return prices;
+}
+
+function getSignal(price, basePrice) {
+  if (price >= basePrice * 1.12) return 'HOT';
+  if (price >= basePrice * 1.04) return 'HIGH';
+  if (price <= basePrice * 0.88) return 'LOW';
+  return 'NORMAL';
+}
+function getDailyPrices(dateStr = getLocalDateStr()) {
+  const idx = dayIndexFromDateStr(dateStr);
+  const effectiveIdx = Math.max(1, idx);
+  const result = {};
+
+  for (const crop of CROPS) {
+    const series = computeCropSeries(crop, effectiveIdx);
+    const price = series[effectiveIdx];
+    const prevPrice = series[effectiveIdx - 1];
+    const delta = Number((price - prevPrice).toFixed(2));
+    const pctChange = prevPrice > 0 ? Number(((delta / prevPrice) * 100).toFixed(1)) : 0;
+
+    result[crop.id] = {
+      cropId: crop.id,
+      price,
+      prevPrice,
+      delta,
+      pctChange,
+      signal: getSignal(price, crop.basePrice),
+      load1100Value: Number((price * 1100).toFixed(2)),
+    };
+  }
+
+  return result;
+}
+function getPriceHistory(dateStr = getLocalDateStr(), days = 14) {
+  const count = Math.max(2, Math.round(days));
+  const endIdx = Math.max(1, dayIndexFromDateStr(dateStr));
+  const startIdx = Math.max(0, endIdx - (count - 1));
+  const result = {};
+
+  for (const crop of CROPS) {
+    const series = computeCropSeries(crop, endIdx);
+    const points = [];
+    for (let i = 0; i < count; i++) {
+      const targetDayIdx = endIdx - (count - 1 - i);
+      const safeIdx = Math.max(0, targetDayIdx);
+      const dStr = addDays(EPOCH_DATE, safeIdx);
+      points.push({
+        dateStr: dStr,
+        price: series[safeIdx],
+      });
+    }
+    result[crop.id] = points;
+  }
+
+  return result;
+}
+function msUntilNextDay(now = new Date()) {
+  const d = now instanceof Date ? now : new Date(now);
+  const nextMidnight = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1, 0, 0, 0, 50);
+  return Math.max(0, nextMidnight.getTime() - d.getTime());
+}
+
+
+// --- equipment.js ---
+const EQUIPMENT_CATEGORIES = [
+  'Tractors',
+  'Combines & Harvesters',
+  'Headers & Attachments',
+  'Seeders & Tillage',
+  'Sprayers & Applicators',
+  'Mowers & Hay',
+  'Grain Carts & Handling',
+  'Trucks & Semis',
+  'Yard, Scrapers & Other',
+];
+const BRAND_COLORS = {
+  'John Deere': '#367c2b',
+  'Case IH': '#dc2626',
+  Versatile: '#b91c1c',
+  Caterpillar: '#eab308',
+  Fendt: '#65a30d',
+  Challenger: '#f59e0b',
+  Gleaner: '#94a3b8',
+  MacDon: '#ea580c',
+  "Elmer's": '#dc2626',
+  'J&M': '#0284c7',
+  Brent: '#15803d',
+  Ashland: '#ca8a04',
+  Ford: '#2563eb',
+  Ram: '#b91c1c',
+  'Western Star': '#475569',
+  Peterbilt: '#b91c1c',
+  'Farm Utility': '#64748b',
+};
+
+const DEALER_LOCATIONS = [
+  'Brandon, MB',
+  'Winnipeg, MB',
+  'Portage la Prairie, MB',
+  'Steinbach, MB',
+  'Winkler, MB',
+  'Morden, MB',
+  'Neepawa, MB',
+  'Dauphin, MB',
+  'Regina, SK',
+  'Saskatoon, SK',
+  'Yorkton, SK',
+  'Fargo, ND',
+  'Grand Forks, ND',
+  'Lethbridge, AB',
+];
+
+const SALE_DISCOUNTS = [15, 20, 25, 30, 35];
+const DAILY_SALE_COUNT = 10;
+const EQUIPMENT_MODELS = [
+  // ===================== CASE IH (20) =====================
+  {
+    modelId: 'case-super-m',
+    name: 'Case Super M',
+    aliases: 'case ih farmall super m vintage classic tractor',
+    brand: 'Case IH',
+    category: 'Tractors',
+    yearRange: [1952, 1954],
+    basePrice: 8500,
+    specs: '47 HP • Row Crop • Gas • Vintage Classic',
+    usageUnit: 'hrs',
+    isClassic: true,
+  },
+  {
+    modelId: 'case-9380',
+    name: 'Case 9380',
+    aliases: 'case ih 9380 4wd steiger tractor',
+    brand: 'Case IH',
+    category: 'Tractors',
+    yearRange: [1996, 2000],
+    basePrice: 92000,
+    specs: '400 HP • 4WD • Cummins N14 • Duals',
+    usageUnit: 'hrs',
+    isClassic: true,
+  },
+  {
+    modelId: 'case-9380-qt',
+    name: 'Case 9380 Quadtrac',
+    aliases: 'case ih 9380 quadtrac qt 4-track tractor',
+    brand: 'Case IH',
+    category: 'Tractors',
+    yearRange: [1997, 2000],
+    basePrice: 138000,
+    specs: '400 HP • Quadtrac • 30" Tracks • Dual Hyd',
+    usageUnit: 'hrs',
+    isClassic: true,
+  },
+  {
+    modelId: 'case-595',
+    name: 'Case 595',
+    aliases: 'case ih 595 utility tractor',
+    brand: 'Case IH',
+    category: 'Tractors',
+    yearRange: [1990, 1994],
+    basePrice: 22500,
+    specs: '60 HP • Utility • 540 PTO • Cab/ROPS',
+    usageUnit: 'hrs',
+    isClassic: true,
+  },
+  {
+    modelId: 'case-340-cvt',
+    name: 'Case 340 CVT',
+    aliases: 'case ih magnum 340 cvt row crop tractor',
+    brand: 'Case IH',
+    category: 'Tractors',
+    yearRange: [2017, 2024],
+    basePrice: 315000,
+    specs: '340 HP • CVT • Suspended Front • Duals',
+    usageUnit: 'hrs',
+  },
+  {
+    modelId: 'case-145-maxxum',
+    name: 'Case 145 Maxxum',
+    aliases: 'case ih maxxum 145 mfwd tractor',
+    brand: 'Case IH',
+    category: 'Tractors',
+    yearRange: [2016, 2023],
+    basePrice: 128000,
+    specs: '145 HP • MFWD • ActiveDrive • Cab',
+    usageUnit: 'hrs',
+  },
+  {
+    modelId: 'case-7150-magnum',
+    name: 'Case 7150 Magnum',
+    aliases: 'case ih 7150 magnum classic tractor',
+    brand: 'Case IH',
+    category: 'Tractors',
+    yearRange: [1988, 1994],
+    basePrice: 48000,
+    specs: '215 HP • 18-Spd PowerShift • MFWD/2WD',
+    usageUnit: 'hrs',
+    isClassic: true,
+  },
+  {
+    modelId: 'case-8250-combine',
+    name: 'Case 8250 Combine',
+    aliases: 'case ih axial flow 8250 combine harvester',
+    brand: 'Case IH',
+    category: 'Combines & Harvesters',
+    yearRange: [2019, 2024],
+    basePrice: 545000,
+    specs: 'Class 8 • Axial-Flow • 410 bu Tank • Harvest Command',
+    usageUnit: 'sep hrs',
+  },
+  {
+    modelId: 'case-9250-combine',
+    name: 'Case 9250 Combine',
+    aliases: 'case ih axial flow 9250 combine harvester',
+    brand: 'Case IH',
+    category: 'Combines & Harvesters',
+    yearRange: [2019, 2025],
+    basePrice: 665000,
+    specs: 'Class 9 • Axial-Flow • 410 bu Tank • AFS Harvest',
+    usageUnit: 'sep hrs',
+  },
+  {
+    modelId: 'case-af11-combine',
+    name: 'Case AF11 Combine',
+    aliases: 'case ih af11 dual rotor combine harvester',
+    brand: 'Case IH',
+    category: 'Combines & Harvesters',
+    yearRange: [2024, 2025],
+    basePrice: 1050000,
+    specs: 'Class 11 • Dual Rotor • 775 HP • 567 bu Tank',
+    usageUnit: 'sep hrs',
+  },
+  {
+    modelId: 'case-ih-8230-combine',
+    name: 'Case IH 8230 Combine',
+    aliases: 'case 8230 axial flow combine harvester',
+    brand: 'Case IH',
+    category: 'Combines & Harvesters',
+    yearRange: [2012, 2014],
+    basePrice: 205000,
+    specs: 'Class 8 • Axial-Flow • 350 bu Tank • Luxury Cab',
+    usageUnit: 'sep hrs',
+  },
+  {
+    modelId: 'case-wd2505-windrower',
+    name: 'Case WD2505 Windrower',
+    aliases: 'case ih wd2505 swather windrower',
+    brand: 'Case IH',
+    category: 'Mowers & Hay',
+    yearRange: [2019, 2024],
+    basePrice: 245000,
+    specs: '250 HP • Self-Propelled • AFS Guidance',
+    usageUnit: 'hrs',
+  },
+  {
+    modelId: 'case-580-backhoe',
+    name: 'Case 580 Backhoe',
+    aliases: 'case 580 loader backhoe construction yard',
+    brand: 'Case IH',
+    category: 'Yard, Scrapers & Other',
+    yearRange: [2005, 2022],
+    basePrice: 68000,
+    specs: '4WD • Extendahoe • Front Loader Bucket • Cab',
+    usageUnit: 'hrs',
+  },
+  {
+    modelId: 'case-30ft-header',
+    name: 'Case 30 ft Header',
+    aliases: 'case ih 30ft flex grain header',
+    brand: 'Case IH',
+    category: 'Headers & Attachments',
+    yearRange: [2008, 2018],
+    basePrice: 36000,
+    specs: '30 ft • Flex Auger / Draper • Reel Fore/Aft',
+    usageUnit: 'acres',
+  },
+  {
+    modelId: 'case-40ft-header',
+    name: 'Case 40 ft Header',
+    aliases: 'case ih 40ft draper grain header',
+    brand: 'Case IH',
+    category: 'Headers & Attachments',
+    yearRange: [2014, 2023],
+    basePrice: 78000,
+    specs: '40 ft • Draper • Single Point Hookup',
+    usageUnit: 'acres',
+  },
+  {
+    modelId: 'case-macdon-fd250',
+    name: 'Case MacDon FD250 Draper',
+    aliases: 'case macdon fd250 50ft flexdraper header',
+    brand: 'MacDon',
+    category: 'Headers & Attachments',
+    yearRange: [2022, 2025],
+    basePrice: 172000,
+    specs: '50 ft • FlexDraper • Active Float • Case Adapter',
+    usageUnit: 'acres',
+  },
+  {
+    modelId: 'case-hdx-windrow-header',
+    name: 'Case HDX Windrow Header',
+    aliases: 'case ih hdx hay disc windrow header',
+    brand: 'Case IH',
+    category: 'Headers & Attachments',
+    yearRange: [2015, 2023],
+    basePrice: 44000,
+    specs: '16–18 ft • Disc Windrower Header • Rubber Rolls',
+    usageUnit: 'acres',
+  },
+  {
+    modelId: 'case-rd165-header',
+    name: 'Case RD165 Header',
+    aliases: 'case ih rd165 disc mower conditioner header',
+    brand: 'Case IH',
+    category: 'Headers & Attachments',
+    yearRange: [2014, 2022],
+    basePrice: 34000,
+    specs: '16 ft • Rotary Disc • Windrower Mount',
+    usageUnit: 'acres',
+  },
+  {
+    modelId: 'case-12-row-corn',
+    name: 'Case 12 Row Corn Header',
+    aliases: 'case ih 12r 12 row 30in corn head header',
+    brand: 'Case IH',
+    category: 'Headers & Attachments',
+    yearRange: [2012, 2022],
+    basePrice: 68000,
+    specs: '12-Row 30" • Knife Rolls • Auto Header Height',
+    usageUnit: 'acres',
+  },
+  {
+    modelId: 'case-16-row-corn',
+    name: 'Case 16 Row Corn Header',
+    aliases: 'case ih 16r 16 row 30in folding corn head header',
+    brand: 'Case IH',
+    category: 'Headers & Attachments',
+    yearRange: [2015, 2024],
+    basePrice: 118000,
+    specs: '16-Row 30" • Folding • Stalk Chopping',
+    usageUnit: 'acres',
+  },
+
+  // ===================== JOHN DEERE TRACTORS (19) =====================
+  {
+    modelId: 'jd-4555',
+    name: 'John Deere 4555',
+    aliases: 'jd 4555 classic tractor',
+    brand: 'John Deere',
+    category: 'Tractors',
+    yearRange: [1989, 1992],
+    basePrice: 54000,
+    specs: '155 HP • PowerShift • Sound-Gard Cab • MFWD',
+    usageUnit: 'hrs',
+    isClassic: true,
+  },
+  {
+    modelId: 'jd-8430',
+    name: 'John Deere 8430',
+    aliases: 'jd 8430 mfwd row crop tractor',
+    brand: 'John Deere',
+    category: 'Tractors',
+    yearRange: [2006, 2009],
+    basePrice: 142000,
+    specs: '275 HP • ILS Front • IVT / PowerShift • Duals',
+    usageUnit: 'hrs',
+  },
+  {
+    modelId: 'jd-8450',
+    name: 'John Deere 8450',
+    aliases: 'jd 8450 4wd articulated tractor',
+    brand: 'John Deere',
+    category: 'Tractors',
+    yearRange: [1982, 1988],
+    basePrice: 44000,
+    specs: '225 HP • 4WD Articulated • Quad-Range • Duals',
+    usageUnit: 'hrs',
+    isClassic: true,
+  },
+  {
+    modelId: 'jd-8760',
+    name: 'John Deere 8760',
+    aliases: 'jd 8760 4wd articulated tractor',
+    brand: 'John Deere',
+    category: 'Tractors',
+    yearRange: [1989, 1993],
+    basePrice: 68000,
+    specs: '300 HP • 4WD • 12-Spd Syncro / PowerShift',
+    usageUnit: 'hrs',
+    isClassic: true,
+  },
+  {
+    modelId: 'jd-8320r-old',
+    name: 'Old John Deere 8320R',
+    aliases: 'jd 8320r older gen tractor',
+    brand: 'John Deere',
+    category: 'Tractors',
+    yearRange: [2009, 2013],
+    basePrice: 165000,
+    specs: '320 HP • ILS • PowerShift • AutoTrac Ready',
+    usageUnit: 'hrs',
+  },
+  {
+    modelId: 'jd-8220',
+    name: 'John Deere 8220',
+    aliases: 'jd 8220 mfwd row crop tractor',
+    brand: 'John Deere',
+    category: 'Tractors',
+    yearRange: [2002, 2005],
+    basePrice: 108000,
+    specs: '225 HP • 16-Spd PowerShift • MFWD • Duals',
+    usageUnit: 'hrs',
+  },
+  {
+    modelId: 'jd-9470rx',
+    name: 'John Deere 9470RX',
+    aliases: 'jd 9470rx 4-track tractor',
+    brand: 'John Deere',
+    category: 'Tractors',
+    yearRange: [2016, 2020],
+    basePrice: 445000,
+    specs: '470 HP • e18 PowerShift • 30" Tracks • 5 Remotes',
+    usageUnit: 'hrs',
+  },
+  {
+    modelId: 'jd-7230r-loader',
+    name: 'John Deere 7230R w/ Loader',
+    aliases: 'jd 7230r loader tractor h480',
+    brand: 'John Deere',
+    category: 'Tractors',
+    yearRange: [2013, 2019],
+    basePrice: 178000,
+    specs: '230 HP • H480/700M Loader • TLS Front • IVT',
+    usageUnit: 'hrs',
+  },
+  {
+    modelId: 'jd-8320r-newer',
+    name: 'John Deere 8320R (newer)',
+    aliases: 'jd 8320r newer gen tractor',
+    brand: 'John Deere',
+    category: 'Tractors',
+    yearRange: [2016, 2019],
+    basePrice: 278000,
+    specs: '320 HP • e23 / IVT • ILS Front • CommandView III',
+    usageUnit: 'hrs',
+  },
+  {
+    modelId: 'jd-9510rt',
+    name: 'John Deere 9510RT',
+    aliases: 'jd 9510rt 2-track tractor',
+    brand: 'John Deere',
+    category: 'Tractors',
+    yearRange: [2012, 2014],
+    basePrice: 198000,
+    specs: '510 HP • 2-Track • 36" Belts • 18-Spd PowerShift',
+    usageUnit: 'hrs',
+  },
+  {
+    modelId: 'jd-7215r',
+    name: 'John Deere 7215R',
+    aliases: 'jd 7215r mfwd tractor',
+    brand: 'John Deere',
+    category: 'Tractors',
+    yearRange: [2012, 2016],
+    basePrice: 148000,
+    specs: '215 HP • CommandQuad / IVT • 3-Pt & PTO',
+    usageUnit: 'hrs',
+  },
+  {
+    modelId: 'jd-7r-250',
+    name: 'John Deere 7R 250',
+    aliases: 'jd 7r250 7r 250 mfwd tractor',
+    brand: 'John Deere',
+    category: 'Tractors',
+    yearRange: [2020, 2024],
+    basePrice: 318000,
+    specs: '250 HP • IVT • CommandPRO • TLS Front',
+    usageUnit: 'hrs',
+  },
+  {
+    modelId: 'jd-9r-540',
+    name: 'John Deere 9R 540',
+    aliases: 'jd 9r540 9r 540 4wd tractor',
+    brand: 'John Deere',
+    category: 'Tractors',
+    yearRange: [2021, 2025],
+    basePrice: 595000,
+    specs: '540 HP • e18 • 800/70R38 Duals • HydraCushion',
+    usageUnit: 'hrs',
+  },
+  {
+    modelId: 'jd-9rx-640',
+    name: 'John Deere 9RX 640',
+    aliases: 'jd 9rx640 9rx 640 4-track tractor',
+    brand: 'John Deere',
+    category: 'Tractors',
+    yearRange: [2021, 2025],
+    basePrice: 820000,
+    specs: '640 HP • 4-Track • 36" Belts • Signature Edition',
+    usageUnit: 'hrs',
+  },
+  {
+    modelId: 'jd-8rt-370',
+    name: 'John Deere 8RT 370',
+    aliases: 'jd 8rt370 8rt 370 2-track tractor',
+    brand: 'John Deere',
+    category: 'Tractors',
+    yearRange: [2020, 2024],
+    basePrice: 415000,
+    specs: '370 HP • 2-Track • e23 / IVT • AirCushion',
+    usageUnit: 'hrs',
+  },
+  {
+    modelId: 'jd-8rx-410',
+    name: 'John Deere 8RX 410',
+    aliases: 'jd 8rx410 8rx 410 4-track tractor',
+    brand: 'John Deere',
+    category: 'Tractors',
+    yearRange: [2020, 2025],
+    basePrice: 565000,
+    specs: '410 HP • 4-Track • e23 PowerShift • AutoTrac',
+    usageUnit: 'hrs',
+  },
+  {
+    modelId: 'jd-9rx-710',
+    name: 'John Deere 9RX 710',
+    aliases: 'jd 9rx710 9rx 710 4-track tractor',
+    brand: 'John Deere',
+    category: 'Tractors',
+    yearRange: [2024, 2025],
+    basePrice: 1125000,
+    specs: '710 HP • JD18X Engine • 4-Track • High-Flow Hyd',
+    usageUnit: 'hrs',
+  },
+  {
+    modelId: 'jd-8520t',
+    name: 'John Deere 8520T',
+    aliases: 'jd 8520t track 2-track tractor',
+    brand: 'John Deere',
+    category: 'Tractors',
+    yearRange: [2002, 2005],
+    basePrice: 118000,
+    specs: '295 HP • 2-Track • 16-Spd PowerShift • PTO',
+    usageUnit: 'hrs',
+  },
+  {
+    modelId: 'jd-8200',
+    name: 'John Deere 8200',
+    aliases: 'jd 8200 mfwd row crop classic tractor',
+    brand: 'John Deere',
+    category: 'Tractors',
+    yearRange: [1995, 1999],
+    basePrice: 82000,
+    specs: '180 HP • 16-Spd PowerShift • MFWD • Duals',
+    usageUnit: 'hrs',
+    isClassic: true,
+  },
+
+  // ===================== JOHN DEERE COMBINES & HARVESTERS (8) =====================
+  {
+    modelId: 'jd-turbo-7720',
+    name: 'John Deere Turbo 7720',
+    aliases: 'jd 7720 turbo titan combine harvester',
+    brand: 'John Deere',
+    category: 'Combines & Harvesters',
+    yearRange: [1979, 1984],
+    basePrice: 24000,
+    specs: 'Classic Walker Combine • 190 bu Tank • Straw Chopper',
+    usageUnit: 'sep hrs',
+    isClassic: true,
+  },
+  {
+    modelId: 'jd-9610',
+    name: 'John Deere 9610',
+    aliases: 'jd 9610 maximizer combine harvester',
+    brand: 'John Deere',
+    category: 'Combines & Harvesters',
+    yearRange: [1998, 2000],
+    basePrice: 48000,
+    specs: 'Maximizer • 240 bu Tank • Straw Spreader',
+    usageUnit: 'sep hrs',
+    isClassic: true,
+  },
+  {
+    modelId: 'jd-s680',
+    name: 'John Deere S680',
+    aliases: 'jd s680 combine harvester',
+    brand: 'John Deere',
+    category: 'Combines & Harvesters',
+    yearRange: [2012, 2017],
+    basePrice: 265000,
+    specs: 'Class 8 • 400 bu Tank • Duals • Fine Cut Chopper',
+    usageUnit: 'sep hrs',
+  },
+  {
+    modelId: 'jd-s690-tracks',
+    name: 'John Deere S690 w/ Tracks',
+    aliases: 'jd s690 tracks tracked combine harvester',
+    brand: 'John Deere',
+    category: 'Combines & Harvesters',
+    yearRange: [2013, 2017],
+    basePrice: 345000,
+    specs: 'Class 9 • 36" Front Tracks • 400 bu • Contour-Master',
+    usageUnit: 'sep hrs',
+  },
+  {
+    modelId: 'jd-s790',
+    name: 'John Deere S790',
+    aliases: 'jd s790 combine harvester',
+    brand: 'John Deere',
+    category: 'Combines & Harvesters',
+    yearRange: [2018, 2024],
+    basePrice: 545000,
+    specs: 'Class 9 • Combine Advisor • 400 bu • PowerFold',
+    usageUnit: 'sep hrs',
+  },
+  {
+    modelId: 'jd-x9-1100-tires',
+    name: 'John Deere X9 1100 w/ Tires',
+    aliases: 'jd x9 1100 x91100 tires duals combine harvester',
+    brand: 'John Deere',
+    category: 'Combines & Harvesters',
+    yearRange: [2021, 2025],
+    basePrice: 945000,
+    specs: 'Class 11 • Dual Separator • Front Duals • 460 bu',
+    usageUnit: 'sep hrs',
+  },
+  {
+    modelId: 'jd-x9-1100-tracks',
+    name: 'John Deere X9 1100 w/ Tracks',
+    aliases: 'jd x9 1100 x91100 tracks tracked combine harvester',
+    brand: 'John Deere',
+    category: 'Combines & Harvesters',
+    yearRange: [2021, 2025],
+    basePrice: 1085000,
+    specs: 'Class 11 • 36" Front Tracks • Dual Separator • 460 bu',
+    usageUnit: 'sep hrs',
+  },
+  {
+    modelId: 'jd-8600-forage',
+    name: 'John Deere 8600 Forage Harvester',
+    aliases: 'jd 8600 self propelled forage silage chopper harvester',
+    brand: 'John Deere',
+    category: 'Combines & Harvesters',
+    yearRange: [2016, 2023],
+    basePrice: 425000,
+    specs: '616 HP • ProDrive • Kernel Processor • HarvestLab',
+    usageUnit: 'sep hrs',
+  },
+
+  // ===================== JOHN DEERE HEADERS (10) =====================
+  {
+    modelId: 'jd-50ft-header',
+    name: 'John Deere 50 ft Header',
+    aliases: 'jd 50ft rdf50 hd50f draper header',
+    brand: 'John Deere',
+    category: 'Headers & Attachments',
+    yearRange: [2020, 2025],
+    basePrice: 158000,
+    specs: '50 ft • Hinged Frame Draper • HydraFlex',
+    usageUnit: 'acres',
+  },
+  {
+    modelId: 'jd-40ft-header',
+    name: 'John Deere 40 ft Header',
+    aliases: 'jd 40ft 640fd 740fd draper header',
+    brand: 'John Deere',
+    category: 'Headers & Attachments',
+    yearRange: [2014, 2023],
+    basePrice: 82000,
+    specs: '40 ft • HydraFlex Draper • Flip-Over Reel',
+    usageUnit: 'acres',
+  },
+  {
+    modelId: 'jd-30ft-header',
+    name: 'John Deere 30 ft Header',
+    aliases: 'jd 30ft 630f 630fd flex grain header',
+    brand: 'John Deere',
+    category: 'Headers & Attachments',
+    yearRange: [2005, 2018],
+    basePrice: 36000,
+    specs: '30 ft • HydraFlex • Full Finger Auger',
+    usageUnit: 'acres',
+  },
+  {
+    modelId: 'jd-25ft-header',
+    name: 'John Deere 25 ft Header',
+    aliases: 'jd 25ft 625f 925f flex grain header',
+    brand: 'John Deere',
+    category: 'Headers & Attachments',
+    yearRange: [1998, 2014],
+    basePrice: 22000,
+    specs: '25 ft • Flex Platform • Single Point Hookup',
+    usageUnit: 'acres',
+  },
+  {
+    modelId: 'jd-15ft-header',
+    name: 'John Deere 15 ft Header',
+    aliases: 'jd 15ft small pickup rigid grain header',
+    brand: 'John Deere',
+    category: 'Headers & Attachments',
+    yearRange: [1985, 2005],
+    basePrice: 9500,
+    specs: '15 ft • Compact Header / Pickup • Classic Fit',
+    usageUnit: 'acres',
+    isClassic: true,
+  },
+  {
+    modelId: 'jd-12-row-corn',
+    name: 'John Deere 12 Row Corn Header',
+    aliases: 'jd 12r 12 row 612c c12f corn head header',
+    brand: 'John Deere',
+    category: 'Headers & Attachments',
+    yearRange: [2010, 2023],
+    basePrice: 72000,
+    specs: '12-Row 30" • Knife Rolls • RowSense',
+    usageUnit: 'acres',
+  },
+  {
+    modelId: 'jd-6-row-corn',
+    name: 'John Deere 6 Row Corn Header',
+    aliases: 'jd 6r 6 row 606c 643 corn head header',
+    brand: 'John Deere',
+    category: 'Headers & Attachments',
+    yearRange: [1992, 2012],
+    basePrice: 18500,
+    specs: '6-Row 30" • Non-Chopping • Poly Snouts',
+    usageUnit: 'acres',
+    isClassic: true,
+  },
+  {
+    modelId: 'jd-16-row-corn',
+    name: 'John Deere 16 Row Corn Header',
+    aliases: 'jd 16r 16 row c16f 616c corn head header',
+    brand: 'John Deere',
+    category: 'Headers & Attachments',
+    yearRange: [2015, 2025],
+    basePrice: 138000,
+    specs: '16-Row 30" • Folding • StalkMaster Chopping',
+    usageUnit: 'acres',
+  },
+  {
+    modelId: 'jd-8-row-corn',
+    name: 'John Deere 8 Row Corn Header',
+    aliases: 'jd 8r 8 row 608c 843 corn head header',
+    brand: 'John Deere',
+    category: 'Headers & Attachments',
+    yearRange: [2000, 2016],
+    basePrice: 36000,
+    specs: '8-Row 30" • Hydraulic Deck Plates • Poly',
+    usageUnit: 'acres',
+  },
+  {
+    modelId: 'jd-forage-header',
+    name: 'John Deere Forage Header',
+    aliases: 'jd kemper 770 460 silage corn forage header',
+    brand: 'John Deere',
+    category: 'Headers & Attachments',
+    yearRange: [2012, 2023],
+    basePrice: 78000,
+    specs: 'Rotary Silage Head • 10–12 Row • Fits 8000/9000 SPFH',
+    usageUnit: 'acres',
+  },
+
+  // ===================== SPRAYERS & APPLICATORS (4) =====================
+  {
+    modelId: 'jd-r4038-sprayer',
+    name: 'John Deere R4038 Sprayer',
+    aliases: 'jd r4038 high clearance self propelled sprayer',
+    brand: 'John Deere',
+    category: 'Sprayers & Applicators',
+    yearRange: [2015, 2020],
+    basePrice: 335000,
+    specs: '1,000 gal SS Tank • 120 ft Boom • BoomTrac',
+    usageUnit: 'hrs',
+  },
+  {
+    modelId: 'jd-r4036-spreader',
+    name: 'John Deere R4036 Fertilizer Spreader',
+    aliases: 'jd r4036 dry spinner box fertilizer applicator spreader',
+    brand: 'John Deere',
+    category: 'Sprayers & Applicators',
+    yearRange: [2017, 2022],
+    basePrice: 365000,
+    specs: 'DN485 Dry Box • Twin Spinner • Variable Rate',
+    usageUnit: 'hrs',
+  },
+  {
+    modelId: 'jd-612r-sprayer',
+    name: 'John Deere 612R Sprayer',
+    aliases: 'jd 612r high clearance sprayer',
+    brand: 'John Deere',
+    category: 'Sprayers & Applicators',
+    yearRange: [2022, 2025],
+    basePrice: 600000,
+    specs: '1,200 gal • 120 ft Carbon Boom • ExactApply',
+    usageUnit: 'hrs',
+  },
+  {
+    modelId: 'jd-anhydrous-tanks',
+    name: 'John Deere Anhydrous Tanks',
+    aliases: 'jd nh3 anhydrous ammonia nurse tanks wagon',
+    brand: 'John Deere',
+    category: 'Sprayers & Applicators',
+    yearRange: [2005, 2020],
+    basePrice: 28000,
+    specs: 'Twin 1,450 gal NH3 Nurse Tanks • Running Gear',
+    usageUnit: 'units',
+  },
+
+  // ===================== MOWERS & HAY (7) =====================
+  {
+    modelId: 'jd-w235r-windrower',
+    name: 'John Deere W235R Windrower',
+    aliases: 'jd w235r rotary swather windrower',
+    brand: 'John Deere',
+    category: 'Mowers & Hay',
+    yearRange: [2017, 2024],
+    basePrice: 185000,
+    specs: '235 HP • Self-Propelled • AutoTrac Ready',
+    usageUnit: 'hrs',
+  },
+  {
+    modelId: 'jd-r500-mower-header',
+    name: 'John Deere R500 Mower Header',
+    aliases: 'jd r500 rotary disc hay mower header',
+    brand: 'John Deere',
+    category: 'Mowers & Hay',
+    yearRange: [2017, 2024],
+    basePrice: 44000,
+    specs: '16 ft • Rotary Disc • Impeller Conditioner',
+    usageUnit: 'acres',
+  },
+  {
+    modelId: 'jd-561r-baler',
+    name: 'John Deere 561R Baler',
+    aliases: 'jd 561r round baler hay',
+    brand: 'John Deere',
+    category: 'Mowers & Hay',
+    yearRange: [2023, 2025],
+    basePrice: 78000,
+    specs: '5×6 Bales • MegaWide • Net Wrap • Silage Ready',
+    usageUnit: 'units',
+  },
+  {
+    modelId: 'jd-old-round-baler',
+    name: 'John Deere Old Round Baler',
+    aliases: 'jd 535 567 classic old round baler hay',
+    brand: 'John Deere',
+    category: 'Mowers & Hay',
+    yearRange: [1988, 2002],
+    basePrice: 11500,
+    specs: '5×6 Bales • Twine Tie • 540 PTO',
+    usageUnit: 'units',
+    isClassic: true,
+  },
+  {
+    modelId: 'jd-338-square-baler',
+    name: 'John Deere 338 Square Baler',
+    aliases: 'jd 338 small square baler hay',
+    brand: 'John Deere',
+    category: 'Mowers & Hay',
+    yearRange: [1995, 2014],
+    basePrice: 28000,
+    specs: 'Small Square • Twine Knotters • 540 PTO',
+    usageUnit: 'units',
+  },
+  {
+    modelId: 'jd-big-rake',
+    name: 'Big John Deere Rake',
+    aliases: 'jd wheel hay rake big v-rake',
+    brand: 'John Deere',
+    category: 'Mowers & Hay',
+    yearRange: [2010, 2022],
+    basePrice: 24500,
+    specs: '14–16 Wheel High-Capacity V-Rake • Hydraulic Fold',
+    usageUnit: 'acres',
+  },
+  {
+    modelId: 'jd-batwing-mower',
+    name: 'John Deere Batwing Mower',
+    aliases: 'jd fc15e hx15 batwing rotary cutter mower',
+    brand: 'John Deere',
+    category: 'Mowers & Hay',
+    yearRange: [2012, 2023],
+    basePrice: 26500,
+    specs: '15 ft Flex-Wing • 1000 PTO • Safety Chains',
+    usageUnit: 'acres',
+  },
+
+  // ===================== SEEDERS & TILLAGE (8) =====================
+  {
+    modelId: 'jd-45ft-air-drill-1910',
+    name: 'JD 45 ft Air Drill + 1910 Cart',
+    aliases: 'john deere 1890 1830 45ft air drill 1910 air cart seeder',
+    brand: 'John Deere',
+    category: 'Seeders & Tillage',
+    yearRange: [2010, 2018],
+    basePrice: 185000,
+    specs: '45 ft • 10" Spacing • 350–430 bu Tow-Behind Cart',
+    usageUnit: 'acres',
+  },
+  {
+    modelId: 'jd-24r-1775nt',
+    name: 'JD 24 Row 1775NT ExactEmerge',
+    aliases: 'john deere 1775nt 24r 24 row exactemerge planter',
+    brand: 'John Deere',
+    category: 'Seeders & Tillage',
+    yearRange: [2017, 2024],
+    basePrice: 315000,
+    specs: '24-Row 30" • High-Speed ExactEmerge • CCS Bulk Fill',
+    usageUnit: 'acres',
+  },
+  {
+    modelId: 'jd-16r-1775',
+    name: 'JD 16 Row 1775 ExactEmerge',
+    aliases: 'john deere 1775 16r 16 row exactemerge planter',
+    brand: 'John Deere',
+    category: 'Seeders & Tillage',
+    yearRange: [2016, 2023],
+    basePrice: 215000,
+    specs: '16-Row 30" • High-Speed ExactEmerge • Liquid Fert',
+    usageUnit: 'acres',
+  },
+  {
+    modelId: 'jd-1590-drill',
+    name: 'JD 1590 Drill',
+    aliases: 'john deere 1590 no-till grain drill seeder',
+    brand: 'John Deere',
+    category: 'Seeders & Tillage',
+    yearRange: [2005, 2021],
+    basePrice: 54000,
+    specs: '15–20 ft • No-Till Single Disc • Grass Seed Box',
+    usageUnit: 'acres',
+  },
+  {
+    modelId: 'jd-small-ripper',
+    name: 'Small JD Ripper',
+    aliases: 'john deere 512 915 small disc ripper subsoiler tillage',
+    brand: 'John Deere',
+    category: 'Seeders & Tillage',
+    yearRange: [1998, 2012],
+    basePrice: 16500,
+    specs: '5–7 Shank • Deep Tillage Ripper • Pull Type',
+    usageUnit: 'acres',
+  },
+  {
+    modelId: 'jd-550-mulch-master',
+    name: 'JD 550 Mulch Master',
+    aliases: 'john deere 550 mulch master field finisher tillage',
+    brand: 'John Deere',
+    category: 'Seeders & Tillage',
+    yearRange: [1995, 2008],
+    basePrice: 24500,
+    specs: '25–30 ft • Sweeps & Spike Harrow • Pull Type',
+    usageUnit: 'acres',
+    isClassic: true,
+  },
+  {
+    modelId: 'jd-637-disc',
+    name: 'JD 637 Disc',
+    aliases: 'john deere 637 tandem disk disc tillage',
+    brand: 'John Deere',
+    category: 'Seeders & Tillage',
+    yearRange: [2002, 2014],
+    basePrice: 32000,
+    specs: '28–32 ft • Tandem Cushion Gang • Rear Hitch',
+    usageUnit: 'acres',
+  },
+  {
+    modelId: 'speed-disc-25ft',
+    name: '25 ft Speed Disc',
+    aliases: '25ft high speed disc tillage compact',
+    brand: 'Farm Utility',
+    category: 'Seeders & Tillage',
+    yearRange: [2016, 2024],
+    basePrice: 78000,
+    specs: '25 ft • Notched Blades • Rubber Cage Roller',
+    usageUnit: 'acres',
+  },
+
+  // ===================== VERSATILE (4) =====================
+  {
+    modelId: 'versatile-145',
+    name: 'Versatile 145',
+    aliases: 'versatile 145 classic 4wd tractor',
+    brand: 'Versatile',
+    category: 'Tractors',
+    yearRange: [1966, 1971],
+    basePrice: 15500,
+    specs: '185 HP • Cummins V8 • Vintage 4WD Articulated',
+    usageUnit: 'hrs',
+    isClassic: true,
+  },
+  {
+    modelId: 'versatile-620-lsw',
+    name: 'Versatile 620 (LSW Tires)',
+    aliases: 'versatile 620 lsw tires 4wd tractor',
+    brand: 'Versatile',
+    category: 'Tractors',
+    yearRange: [2020, 2025],
+    basePrice: 545000,
+    specs: '620 HP • Cummins X15 • Super Single LSW Tires',
+    usageUnit: 'hrs',
+  },
+  {
+    modelId: 'versatile-620-duals',
+    name: 'Versatile 620 Duals',
+    aliases: 'versatile 620 duals triples 4wd tractor',
+    brand: 'Versatile',
+    category: 'Tractors',
+    yearRange: [2019, 2024],
+    basePrice: 515000,
+    specs: '620 HP • Cummins X15 • 800/70R38 Duals',
+    usageUnit: 'hrs',
+  },
+  {
+    modelId: 'versatile-620dt',
+    name: 'Versatile 620DT',
+    aliases: 'versatile 620dt deltatrack 4-track tractor',
+    brand: 'Versatile',
+    category: 'Tractors',
+    yearRange: [2020, 2025],
+    basePrice: 645000,
+    specs: '620 HP • DeltaTrack 36" Belts • CAT TA22 Trans',
+    usageUnit: 'hrs',
+  },
+
+  // ===================== CATERPILLAR (3) =====================
+  {
+    modelId: 'cat-65',
+    name: 'Cat 65',
+    aliases: 'caterpillar cat challenger 65 2-track tractor',
+    brand: 'Caterpillar',
+    category: 'Tractors',
+    yearRange: [1988, 1995],
+    basePrice: 46000,
+    specs: '270 HP • Rubber Track • 10-Spd PowerShift',
+    usageUnit: 'hrs',
+    isClassic: true,
+  },
+  {
+    modelId: 'cat-485',
+    name: 'Cat 485',
+    aliases: 'caterpillar cat lexion 485 combine harvester',
+    brand: 'Caterpillar',
+    category: 'Combines & Harvesters',
+    yearRange: [1998, 2003],
+    basePrice: 92000,
+    specs: 'Class 8 • Lexion 485 • 310 bu Tank • Tracked',
+    usageUnit: 'sep hrs',
+    isClassic: true,
+  },
+  {
+    modelId: 'cat-g630-header',
+    name: 'Cat G630 Header',
+    aliases: 'caterpillar cat g630 flex grain header',
+    brand: 'Caterpillar',
+    category: 'Headers & Attachments',
+    yearRange: [2000, 2008],
+    basePrice: 28000,
+    specs: '30 ft • Flex Grain Head • Lexion Mount',
+    usageUnit: 'acres',
+    isClassic: true,
+  },
+
+  // ===================== FENDT & CHALLENGER (3) =====================
+  {
+    modelId: 'fendt-8t',
+    name: 'Fendt 8T',
+    aliases: 'fendt 8t challenger track tractor',
+    brand: 'Fendt',
+    category: 'Tractors',
+    yearRange: [2020, 2024],
+    basePrice: 435000,
+    specs: '400+ HP • 2-Track • Vario CVT • AccuTurn',
+    usageUnit: 'hrs',
+  },
+  {
+    modelId: 'fendt-1042',
+    name: 'Fendt 1042',
+    aliases: 'fendt 1042 vario wheeled tractor',
+    brand: 'Fendt',
+    category: 'Tractors',
+    yearRange: [2019, 2025],
+    basePrice: 495000,
+    specs: '435 HP • VarioDrive CVT • Independent Front Susp',
+    usageUnit: 'hrs',
+  },
+  {
+    modelId: 'challenger-1042',
+    name: 'Challenger 1042',
+    aliases: 'challenger 1042 agco wheeled tractor',
+    brand: 'Challenger',
+    category: 'Tractors',
+    yearRange: [2018, 2023],
+    basePrice: 465000,
+    specs: '435 HP • MAN 12.4L • VarioDrive CVT • Duals',
+    usageUnit: 'hrs',
+  },
+
+  // ===================== GLEANER (3) =====================
+  {
+    modelId: 'gleaner-s96',
+    name: 'Gleaner S96 Combine',
+    aliases: 'gleaner s96 silver combine harvester',
+    brand: 'Gleaner',
+    category: 'Combines & Harvesters',
+    yearRange: [2017, 2023],
+    basePrice: 365000,
+    specs: 'Class 6 • Transverse Rotor • 390 bu • Light Footprint',
+    usageUnit: 'sep hrs',
+  },
+  {
+    modelId: 'gleaner-35ft-header',
+    name: 'Gleaner 35 ft Header',
+    aliases: 'gleaner 35ft 35 ft flex draper grain header',
+    brand: 'Gleaner',
+    category: 'Headers & Attachments',
+    yearRange: [2012, 2022],
+    basePrice: 58000,
+    specs: '35 ft • Flex Draper • Reel Speed Control',
+    usageUnit: 'acres',
+  },
+  {
+    modelId: 'gleaner-12-row-corn',
+    name: 'Gleaner 12 Row Corn Head',
+    aliases: 'gleaner 12r 12 row 30in corn head header',
+    brand: 'Gleaner',
+    category: 'Headers & Attachments',
+    yearRange: [2012, 2022],
+    basePrice: 56000,
+    specs: '12-Row 30" • Hydraulic Deck Plates • Knife Rolls',
+    usageUnit: 'acres',
+  },
+
+  // ===================== GRAIN CARTS & HANDLING (7) =====================
+  {
+    modelId: 'haul-master-2000',
+    name: 'Haul Master 2000 Grain Cart',
+    aliases: 'elmers haulmaster haul master 2000 bushel grain cart',
+    brand: "Elmer's",
+    category: 'Grain Carts & Handling',
+    yearRange: [2018, 2025],
+    basePrice: 185000,
+    specs: '2,000 bu • Transfer Tracks • 22" Auger • Scale',
+    usageUnit: 'acres',
+  },
+  {
+    modelId: 'jm-1000-cart',
+    name: 'J&M 1000 Bushel Grain Cart',
+    aliases: 'j&m jm 1000 bu grain cart auger wagon',
+    brand: 'J&M',
+    category: 'Grain Carts & Handling',
+    yearRange: [2008, 2020],
+    basePrice: 54000,
+    specs: '1,000 bu • Corner Auger • Roll Tarp • Scale',
+    usageUnit: 'acres',
+  },
+  {
+    modelId: 'brent-avalanche-1100',
+    name: 'Brent Avalanche 1100 Bushel Grain Cart',
+    aliases: 'brent avalanche 1100 1194 1196 bu grain cart',
+    brand: 'Brent',
+    category: 'Grain Carts & Handling',
+    yearRange: [2014, 2023],
+    basePrice: 92000,
+    specs: '1,100 bu • Dual Auger Avalanche • Tracks / Big Tires',
+    usageUnit: 'acres',
+  },
+  {
+    modelId: 'jd-500-grain-cart',
+    name: 'John Deere 500 Grain Cart',
+    aliases: 'jd 500 small grain cart wagon',
+    brand: 'John Deere',
+    category: 'Grain Carts & Handling',
+    yearRange: [1992, 2005],
+    basePrice: 18500,
+    specs: '500 bu • Single Tires • 1000 PTO Auger',
+    usageUnit: 'acres',
+    isClassic: true,
+  },
+  {
+    modelId: 'small-liquid-tank',
+    name: 'Small Liquid Tank',
+    aliases: 'water nurse liquid fertilizer trailer tank',
+    brand: 'Farm Utility',
+    category: 'Grain Carts & Handling',
+    yearRange: [2008, 2022],
+    basePrice: 8500,
+    specs: '1,000–1,600 gal Poly Tank • Transfer Pump',
+    usageUnit: 'units',
+  },
+  {
+    modelId: 'small-forage-trailer',
+    name: 'Small Forage Trailer',
+    aliases: 'silage forage dump wagon trailer',
+    brand: 'Farm Utility',
+    category: 'Grain Carts & Handling',
+    yearRange: [2002, 2018],
+    basePrice: 16500,
+    specs: '16–18 ft Forage Box • Tandem Gear • Rear Unload',
+    usageUnit: 'units',
+  },
+  {
+    modelId: 'small-bale-trailer',
+    name: 'Small Bale Trailer',
+    aliases: 'hay bale flatbed gooseneck trailer',
+    brand: 'Farm Utility',
+    category: 'Grain Carts & Handling',
+    yearRange: [2005, 2022],
+    basePrice: 9500,
+    specs: '20–24 ft Flat Deck • Holds 8–10 Round Bales',
+    usageUnit: 'units',
+  },
+
+  // ===================== TRUCKS & SEMIS (7) =====================
+  {
+    modelId: 'ford-f450-grain',
+    name: 'Ford F-450 Grain Truck',
+    aliases: 'ford f450 f-450 grain dump flatbed pickup truck',
+    brand: 'Ford',
+    category: 'Trucks & Semis',
+    yearRange: [2012, 2023],
+    basePrice: 68000,
+    specs: '6.7L Power Stroke • Dump Box • Dually 4×4',
+    usageUnit: 'km',
+  },
+  {
+    modelId: 'ram-2500-hd',
+    name: 'Ram 2500 Heavy Duty',
+    aliases: 'dodge ram 2500 cummins hd pickup truck',
+    brand: 'Ram',
+    category: 'Trucks & Semis',
+    yearRange: [2015, 2024],
+    basePrice: 62000,
+    specs: '6.7L Cummins • Crew Cab • 4×4 • Gooseneck Prep',
+    usageUnit: 'km',
+  },
+  {
+    modelId: 'ford-f350',
+    name: 'Ford F-350',
+    aliases: 'ford f350 f-350 super duty pickup truck',
+    brand: 'Ford',
+    category: 'Trucks & Semis',
+    yearRange: [2014, 2024],
+    basePrice: 59000,
+    specs: '6.7L Power Stroke • Crew Cab • 4×4 • Tow Package',
+    usageUnit: 'km',
+  },
+  {
+    modelId: 'western-star-tandem',
+    name: 'Western Star Tandem Grain Truck',
+    aliases: 'western star 4900 tandem grain truck box hoist',
+    brand: 'Western Star',
+    category: 'Trucks & Semis',
+    yearRange: [2004, 2018],
+    basePrice: 92000,
+    specs: 'Detroit / Cummins • 20ft Grain Box • Twin Screw • Tarp',
+    usageUnit: 'km',
+  },
+  {
+    modelId: 'old-peterbilt-389',
+    name: 'Old Peterbilt 389',
+    aliases: 'pete peterbilt 389 379 sleeper semi grain truck',
+    brand: 'Peterbilt',
+    category: 'Trucks & Semis',
+    yearRange: [2007, 2015],
+    basePrice: 112000,
+    specs: '500+ HP • 18-Spd Eaton • Wet Kit • Aluminum Wheels',
+    usageUnit: 'km',
+  },
+  {
+    modelId: 'old-peterbilt-cabover',
+    name: 'Old Flat Face Peterbilt Cabover',
+    aliases: 'pete peterbilt 362 flat face cabover vintage semi truck',
+    brand: 'Peterbilt',
+    category: 'Trucks & Semis',
+    yearRange: [1981, 1995],
+    basePrice: 56000,
+    specs: 'Classic Cabover • Cat / Cummins • 13/18-Spd',
+    usageUnit: 'km',
+    isClassic: true,
+  },
+  {
+    modelId: 'average-grain-trailer',
+    name: 'Average Grain Trailer',
+    aliases: 'hopper bottom 42ft grain trailer timpte wilson',
+    brand: 'Farm Utility',
+    category: 'Trucks & Semis',
+    yearRange: [2010, 2021],
+    basePrice: 52000,
+    specs: '42 ft Aluminum Hopper • 1,100 bu Cap • Roll Tarp',
+    usageUnit: 'units',
+  },
+
+  // ===================== YARD, SCRAPERS & OTHER (3) =====================
+  {
+    modelId: 'ashland-2811e-scraper',
+    name: 'Ashland 2811E Scraper',
+    aliases: 'ashland 2811e dirt scraper ejector land leveling',
+    brand: 'Ashland',
+    category: 'Yard, Scrapers & Other',
+    yearRange: [2010, 2022],
+    basePrice: 78000,
+    specs: '11 yd³ Ejector • Laser / GPS Ready • Big Tires',
+    usageUnit: 'units',
+  },
+  {
+    modelId: 'jd-garden-tractor',
+    name: 'John Deere Garden Tractor',
+    aliases: 'jd x500 x700 lawn yard garden tractor mower',
+    brand: 'John Deere',
+    category: 'Yard, Scrapers & Other',
+    yearRange: [2010, 2024],
+    basePrice: 6800,
+    specs: '24–27 HP • 54–60" Mower Deck • Hydrostatic',
+    usageUnit: 'hrs',
+  },
+  {
+    modelId: 'jd-quad',
+    name: 'John Deere Quad',
+    aliases: 'jd gator atv quad utility side by side',
+    brand: 'John Deere',
+    category: 'Yard, Scrapers & Other',
+    yearRange: [2012, 2024],
+    basePrice: 12500,
+    specs: '4×4 • Dumping Cargo Bed • Tow Hitch',
+    usageUnit: 'hrs',
+  },
+];
+const EQUIPMENT_BRANDS = Array.from(
+  new Set(EQUIPMENT_MODELS.map((m) => m.brand))
+).sort((a, b) => a.localeCompare(b));
+
+function roundMarketPrice(price) {
+  if (price < 15000) return Math.max(500, Math.round(price / 100) * 100);
+  if (price < 100000) return Math.round(price / 500) * 500;
+  return Math.round(price / 1000) * 1000;
+}
+
+function hashPair(a, b) {
+  let h = (Math.imul(a | 0, 0x9e3779b1) ^ Math.imul(b | 0, 0x85ebca6b)) >>> 0;
+  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35) >>> 0;
+  return (h ^ (h >>> 16)) >>> 0;
+}
+
+function formatUsage(model, tier, rng) {
+  const unit = model.usageUnit;
+  if (tier === 'high') {
+    if (unit === 'hrs') {
+      const n = model.isClassic
+        ? Math.round((3800 + rng() * 2400) / 50) * 50
+        : Math.round((150 + rng() * 950) / 10) * 10;
+      return `${n.toLocaleString()} hrs`;
+    }
+    if (unit === 'sep hrs') {
+      const n = model.isClassic
+        ? Math.round((2100 + rng() * 1400) / 50) * 50
+        : Math.round((120 + rng() * 680) / 10) * 10;
+      return `${n.toLocaleString()} sep hrs`;
+    }
+    if (unit === 'km') {
+      const n = Math.round((45000 + rng() * 140000) / 1000) * 1000;
+      return `${n.toLocaleString()} km`;
+    }
+    if (unit === 'acres') {
+      return `${Math.round((1200 + rng() * 3500) / 100) * 100} acres`;
+    }
+    return 'Low Use';
+  }
+
+  // value / higher-hour tier
+  if (unit === 'hrs') {
+    const n = model.isClassic
+      ? Math.round((6500 + rng() * 3800) / 50) * 50
+      : Math.round((2200 + rng() * 2600) / 50) * 50;
+    return `${n.toLocaleString()} hrs`;
+  }
+  if (unit === 'sep hrs') {
+    const n = model.isClassic
+      ? Math.round((3400 + rng() * 2100) / 50) * 50
+      : Math.round((1400 + rng() * 1700) / 50) * 50;
+    return `${n.toLocaleString()} sep hrs`;
+  }
+  if (unit === 'km') {
+    const n = Math.round((240000 + rng() * 310000) / 5000) * 5000;
+    return `${n.toLocaleString()} km`;
+  }
+  if (unit === 'acres') {
+    return `${Math.round((6000 + rng() * 9500) / 100) * 100} acres`;
+  }
+  return 'Farm Used';
+}
+
+function pickSaleModelIndices(dayIdx, totalModels, count, excludeSet = new Set()) {
+  const rng = mulberry32(hashPair(dayIdx, 0x5a1e77));
+  const pool = [];
+  for (let i = 0; i < totalModels; i++) {
+    if (!excludeSet.has(i)) pool.push(i);
+  }
+  // Fisher-Yates shuffle
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+  return new Set(pool.slice(0, Math.min(count, pool.length)));
+}
+
+const _saleSetCache = new Map();
+
+function getDailySaleModelSet(dayIdx) {
+  const target = Math.max(0, dayIdx);
+  if (_saleSetCache.has(target)) return _saleSetCache.get(target);
+
+  const count = EQUIPMENT_MODELS.length;
+  let startDay = 0;
+  let prev = new Set();
+
+  // Reuse nearest cached earlier day for instant O(1) incremental lookup
+  for (let d = target - 1; d >= 0; d--) {
+    if (_saleSetCache.has(d)) {
+      startDay = d + 1;
+      prev = _saleSetCache.get(d);
+      break;
+    }
+  }
+
+  for (let d = startDay; d <= target; d++) {
+    const current = pickSaleModelIndices(d, count, DAILY_SALE_COUNT, prev);
+    _saleSetCache.set(d, current);
+    prev = current;
+  }
+
+  return _saleSetCache.get(target);
+}
+function getDailyEquipmentListings(dateStr = getLocalDateStr()) {
+  const dayIdx = dayIndexFromDateStr(dateStr);
+  const saleModelIndices = getDailySaleModelSet(dayIdx);
+  const listings = [];
+
+  for (let mIdx = 0; mIdx < EQUIPMENT_MODELS.length; mIdx++) {
+    const model = EQUIPMENT_MODELS[mIdx];
+    const [minYr, maxYr] = model.yearRange;
+    const span = Math.max(0, maxYr - minYr);
+    const isSaleModel = saleModelIndices.has(mIdx);
+
+    const saleRng = mulberry32(hashPair(dayIdx, mIdx + 7001));
+    const saleVariantIdx = isSaleModel ? (saleRng() < 0.55 ? 0 : 1) : -1;
+    const discountPct = isSaleModel
+      ? SALE_DISCOUNTS[Math.floor(saleRng() * SALE_DISCOUNTS.length)]
+      : 0;
+
+    for (let vIdx = 0; vIdx < 2; vIdx++) {
+      const tier = vIdx === 0 ? 'high' : 'value';
+      const rng = mulberry32(hashPair(dayIdx, mIdx * 10 + vIdx + 1001));
+
+      let year;
+      let condition;
+      let regularMult;
+
+      if (tier === 'high') {
+        year = maxYr - (span >= 2 ? Math.floor(rng() * Math.min(2, span + 1)) : 0);
+        condition = !model.isClassic && maxYr >= 2023 && rng() < 0.45
+          ? 'New'
+          : 'Used - Excellent';
+        regularMult = (1.05 + rng() * 0.1) * (0.95 + rng() * 0.1);
+      } else {
+        year = minYr + (span >= 2 ? Math.floor(rng() * Math.min(2, span + 1)) : 0);
+        condition = rng() < 0.72 ? 'Used - Good' : 'Used - Fair';
+        regularMult = (0.7 + rng() * 0.15) * (0.95 + rng() * 0.1);
+      }
+
+      const regularPrice = roundMarketPrice(model.basePrice * regularMult);
+      const onSale = isSaleModel && vIdx === saleVariantIdx;
+      const price = onSale
+        ? roundMarketPrice(regularPrice * (1 - discountPct / 100))
+        : regularPrice;
+
+      const loc = DEALER_LOCATIONS[Math.floor(rng() * DEALER_LOCATIONS.length)];
+      const usage = condition === 'New' && model.usageUnit === 'hrs'
+        ? '0 hrs (New)'
+        : condition === 'New' && model.usageUnit === 'sep hrs'
+          ? '0 sep hrs (New)'
+          : formatUsage(model, tier, rng);
+
+      listings.push({
+        id: `${model.modelId}-${tier}`,
+        modelId: model.modelId,
+        title: `${year} ${model.name}`,
+        modelName: model.name,
+        aliases: model.aliases || '',
+        brand: model.brand,
+        category: model.category,
+        year,
+        condition,
+        usage,
+        specs: model.specs,
+        location: loc,
+        regularPrice,
+        price,
+        onSale,
+        discountPct: onSale ? discountPct : 0,
+      });
+    }
+  }
+
+  return listings;
+}
+function searchEquipmentListings(
+  listingsOrFilters = undefined,
+  maybeFilters = undefined
+) {
+  let listings;
+  let filters;
+  if (Array.isArray(listingsOrFilters)) {
+    listings = listingsOrFilters;
+    filters = maybeFilters || {};
+  } else {
+    listings = getDailyEquipmentListings();
+    filters = listingsOrFilters || {};
+  }
+
+  const {
+    query = '',
+    category = 'all',
+    brand = 'all',
+    condition = 'all',
+    onSaleOnly = false,
+    sort = 'sale-first',
+  } = filters;
+
+  const tokens = String(query || '')
+    .trim()
+    .toLowerCase()
+    .split(/\s+/)
+    .filter(Boolean);
+
+  const filtered = listings.filter((item) => {
+    if (onSaleOnly && !item.onSale) return false;
+    if (category && category !== 'all' && item.category !== category) return false;
+    if (brand && brand !== 'all' && item.brand !== brand) return false;
+    if (condition && condition !== 'all' && item.condition !== condition) return false;
+    if (tokens.length === 0) return true;
+
+    const haystack = [
+      item.title,
+      item.modelName,
+      item.aliases,
+      item.brand,
+      item.category,
+      item.year,
+      item.condition,
+      item.usage,
+      item.specs,
+      item.location,
+    ]
+      .join(' ')
+      .toLowerCase();
+
+    return tokens.every((tok) => haystack.includes(tok));
+  });
+
+  const sorted = [...filtered];
+  switch (sort) {
+    case 'sale-first':
+      sorted.sort((a, b) => {
+        if (a.onSale !== b.onSale) return a.onSale ? -1 : 1;
+        if (a.onSale && b.onSale && a.discountPct !== b.discountPct) {
+          return b.discountPct - a.discountPct;
+        }
+        return 0;
+      });
+      break;
+    case 'price-asc':
+      sorted.sort((a, b) => a.price - b.price || a.title.localeCompare(b.title));
+      break;
+    case 'price-desc':
+      sorted.sort((a, b) => b.price - a.price || a.title.localeCompare(b.title));
+      break;
+    case 'year-desc':
+      sorted.sort((a, b) => b.year - a.year || b.price - a.price);
+      break;
+    case 'year-asc':
+      sorted.sort((a, b) => a.year - b.year || a.price - b.price);
+      break;
+    case 'featured':
+    default:
+      break;
+  }
+  return sorted;
+}
+
+
+// --- store.js ---
+const DEFAULT_BUSHELS = 1100;
+const DEFAULT_BIN_CAPACITY = 5500;
+const MIN_BINS = 1;
+const MAX_BINS = 30;
+const STORAGE_KEY = 'floor-farm-tracker.v1';
+
+function round2(val) {
+  return Math.round((Number(val) + Number.EPSILON) * 100) / 100;
+}
+
+function cloneState(state) {
+  return JSON.parse(JSON.stringify(state));
+}
+
+function makeId(prefix = 'id') {
+  return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+}
+
+function createBins(count, capacityBu = DEFAULT_BIN_CAPACITY) {
+  const bins = [];
+  for (let i = 1; i <= count; i++) {
+    bins.push({
+      id: `bin-${i}`,
+      name: `Bin ${i}`,
+      capacityBu,
+      cropId: null,
+      bushels: 0,
+      loads: 0,
+    });
+  }
+  return bins;
+}
+
+function createFarm(id, name, startingCash = 0, binCount = 4) {
+  const clampedBins = Math.min(MAX_BINS, Math.max(MIN_BINS, Math.round(binCount || 4)));
+  return {
+    id,
+    name: String(name || 'Farm').trim() || 'Farm',
+    cash: round2(Number.isFinite(Number(startingCash)) ? Number(startingCash) : 0),
+    defaultBushels: DEFAULT_BUSHELS,
+    bins: createBins(clampedBins, DEFAULT_BIN_CAPACITY),
+    equipment: [],
+    ledger: [],
+  };
+}
+function createDefaultState() {
+  return {
+    version: 1,
+    activeFarmId: 'farm-1',
+    passcodeHash: null,
+    farms: [
+      createFarm('farm-1', 'My Farm', 0, 4),
+      createFarm('farm-2', "Brother's Farm", 0, 4),
+    ],
+  };
+}
+function normalizeState(raw) {
+  if (!raw || typeof raw !== 'object' || !Array.isArray(raw.farms) || raw.farms.length === 0) {
+    return createDefaultState();
+  }
+  const farms = raw.farms.map((f, idx) => {
+    const bins = Array.isArray(f.bins) && f.bins.length > 0
+      ? f.bins.map((b, bIdx) => ({
+          id: String(b.id || `bin-${bIdx + 1}`),
+          name: String(b.name || `Bin ${bIdx + 1}`).trim() || `Bin ${bIdx + 1}`,
+          capacityBu: Math.max(100, Number(b.capacityBu) || DEFAULT_BIN_CAPACITY),
+          cropId: b.cropId && CROP_MAP[b.cropId] ? b.cropId : null,
+          bushels: Math.max(0, round2(Number(b.bushels) || 0)),
+          loads: Math.max(0, Math.round(Number(b.loads) || 0)),
+        }))
+      : createBins(4, DEFAULT_BIN_CAPACITY);
+
+    return {
+      id: String(f.id || `farm-${idx + 1}`),
+      name: String(f.name || `Farm ${idx + 1}`).trim() || `Farm ${idx + 1}`,
+      cash: round2(Number(f.cash) || 0),
+      defaultBushels: Math.max(1, Math.round(Number(f.defaultBushels) || DEFAULT_BUSHELS)),
+      bins,
+      equipment: Array.isArray(f.equipment) ? f.equipment : [],
+      ledger: Array.isArray(f.ledger) ? f.ledger : [],
+    };
+  });
+
+  const hasActive = farms.some((f) => f.id === raw.activeFarmId);
+  return {
+    version: 1,
+    activeFarmId: hasActive ? raw.activeFarmId : farms[0].id,
+    passcodeHash: typeof raw.passcodeHash === 'string' && raw.passcodeHash.length > 0
+      ? raw.passcodeHash
+      : null,
+    farms,
+  };
+}
+function getActiveFarm(state) {
+  if (!state || !Array.isArray(state.farms) || state.farms.length === 0) return null;
+  return state.farms.find((f) => f.id === state.activeFarmId) || state.farms[0];
+}
+
+function findFarm(next, farmId) {
+  return next.farms.find((f) => f.id === farmId) || null;
+}
+function selectFarm(state, farmId) {
+  const next = cloneState(state);
+  if (!findFarm(next, farmId)) {
+    return { ok: false, state, error: 'Farm not found.' };
+  }
+  next.activeFarmId = farmId;
+  return { ok: true, state: next };
+}
+function addFarm(state, name, startingCash = 0, binCount = 4) {
+  const cleanName = String(name || '').trim();
+  if (!cleanName) {
+    return { ok: false, state, error: 'Please enter a farm name.' };
+  }
+  const cashNum = Number(startingCash);
+  if (!Number.isFinite(cashNum)) {
+    return { ok: false, state, error: 'Starting cash must be a valid number.' };
+  }
+  const next = cloneState(state);
+  const newFarm = createFarm(makeId('farm'), cleanName, cashNum, binCount);
+  if (cashNum !== 0) {
+    newFarm.ledger.unshift({
+      id: makeId('entry'),
+      type: 'cash_set',
+      dateStr: getLocalDateStr(),
+      createdAt: new Date().toISOString(),
+      amount: round2(cashNum),
+      prevCash: 0,
+      newCash: round2(cashNum),
+      category: 'Starting Cash',
+      note: 'Initial farm cash',
+    });
+  }
+  next.farms.push(newFarm);
+  next.activeFarmId = newFarm.id;
+  return { ok: true, state: next, farm: newFarm };
+}
+function renameFarm(state, farmId, newName) {
+  const cleanName = String(newName || '').trim();
+  if (!cleanName) {
+    return { ok: false, state, error: 'Farm name cannot be empty.' };
+  }
+  const next = cloneState(state);
+  const farm = findFarm(next, farmId);
+  if (!farm) return { ok: false, state, error: 'Farm not found.' };
+  farm.name = cleanName;
+  return { ok: true, state: next };
+}
+function deleteFarm(state, farmId) {
+  const next = cloneState(state);
+  if (next.farms.length <= 1) {
+    return { ok: false, state, error: 'You must keep at least one farm.' };
+  }
+  const idx = next.farms.findIndex((f) => f.id === farmId);
+  if (idx === -1) return { ok: false, state, error: 'Farm not found.' };
+  next.farms.splice(idx, 1);
+  if (next.activeFarmId === farmId) {
+    next.activeFarmId = next.farms[0].id;
+  }
+  return { ok: true, state: next };
+}
+function setCashBalance(state, farmId, amount, note = 'Starting / adjusted balance') {
+  const value = Number(amount);
+  if (!Number.isFinite(value)) {
+    return { ok: false, state, error: 'Please enter a valid cash amount.' };
+  }
+  const next = cloneState(state);
+  const farm = findFarm(next, farmId);
+  if (!farm) return { ok: false, state, error: 'Farm not found.' };
+
+  const prevCash = round2(farm.cash);
+  const newCash = round2(value);
+  const delta = round2(newCash - prevCash);
+  farm.cash = newCash;
+
+  const entry = {
+    id: makeId('entry'),
+    type: 'cash_set',
+    dateStr: getLocalDateStr(),
+    createdAt: new Date().toISOString(),
+    amount: delta,
+    prevCash,
+    newCash,
+    category: 'Set Balance',
+    note: String(note || 'Starting / adjusted balance').trim(),
+  };
+  farm.ledger.unshift(entry);
+  return { ok: true, state: next, entry };
+}
+function adjustCash(state, farmId, amount, kind, category = 'Equipment', note = '') {
+  const absAmt = Math.abs(Number(amount));
+  if (!Number.isFinite(absAmt) || absAmt <= 0) {
+    return { ok: false, state, error: 'Enter an amount greater than $0.' };
+  }
+  if (kind !== 'add' && kind !== 'spend') {
+    return { ok: false, state, error: 'Invalid transaction type.' };
+  }
+  const next = cloneState(state);
+  const farm = findFarm(next, farmId);
+  if (!farm) return { ok: false, state, error: 'Farm not found.' };
+
+  const signed = kind === 'add' ? round2(absAmt) : round2(-absAmt);
+  farm.cash = round2(farm.cash + signed);
+
+  const entry = {
+    id: makeId('entry'),
+    type: kind === 'add' ? 'equip_add' : 'equip_spend',
+    dateStr: getLocalDateStr(),
+    createdAt: new Date().toISOString(),
+    amount: signed,
+    category: String(category || (kind === 'add' ? 'Sell Equipment' : 'Buy Equipment')).trim(),
+    note: String(note || '').trim(),
+  };
+  farm.ledger.unshift(entry);
+  return { ok: true, state: next, entry };
+}
+function buyEquipment(
+  state,
+  farmId,
+  {
+    listingId = null,
+    modelId = null,
+    title,
+    brand = '',
+    category = 'Buy Equipment',
+    year = null,
+    condition = 'Used',
+    specs = '',
+    price,
+    dateStr,
+  }
+) {
+  const cleanTitle = String(title || '').trim();
+  const absPrice = round2(Math.abs(Number(price)));
+  if (!cleanTitle) {
+    return { ok: false, state, error: 'Equipment name is required.' };
+  }
+  if (!Number.isFinite(absPrice) || absPrice <= 0) {
+    return { ok: false, state, error: 'Price must be greater than $0.' };
+  }
+
+  const next = cloneState(state);
+  const farm = findFarm(next, farmId);
+  if (!farm) return { ok: false, state, error: 'Farm not found.' };
+  if (!Array.isArray(farm.equipment)) farm.equipment = [];
+
+  const today = dateStr || getLocalDateStr();
+  const item = {
+    id: makeId('eq'),
+    listingId: listingId || null,
+    modelId: modelId || null,
+    title: cleanTitle,
+    brand: String(brand || '').trim(),
+    category: String(category || 'Equipment').trim(),
+    year: year ? Number(year) : null,
+    condition: String(condition || 'Used').trim(),
+    specs: String(specs || '').trim(),
+    purchasePrice: absPrice,
+    purchasedAt: today,
+  };
+
+  farm.cash = round2(farm.cash - absPrice);
+  farm.equipment.unshift(item);
+
+  const entry = {
+    id: makeId('entry'),
+    type: 'equip_spend',
+    dateStr: today,
+    createdAt: new Date().toISOString(),
+    amount: round2(-absPrice),
+    category: `Bought ${item.category}`,
+    note: cleanTitle,
+    equipmentId: item.id,
+    listingId: item.listingId,
+    modelId: item.modelId,
+  };
+  farm.ledger.unshift(entry);
+  return { ok: true, state: next, entry, item };
+}
+function sellEquipment(
+  state,
+  farmId,
+  {
+    listingId = null,
+    modelId = null,
+    ownedId = null,
+    title,
+    brand = '',
+    category = 'Sell Equipment',
+    year = null,
+    condition = 'Used',
+    specs = '',
+    price,
+    dateStr,
+  }
+) {
+  const cleanTitle = String(title || '').trim();
+  const absPrice = round2(Math.abs(Number(price)));
+  if (!cleanTitle) {
+    return { ok: false, state, error: 'Equipment name is required.' };
+  }
+  if (!Number.isFinite(absPrice) || absPrice <= 0) {
+    return { ok: false, state, error: 'Price must be greater than $0.' };
+  }
+
+  const next = cloneState(state);
+  const farm = findFarm(next, farmId);
+  if (!farm) return { ok: false, state, error: 'Farm not found.' };
+  if (!Array.isArray(farm.equipment)) farm.equipment = [];
+
+  let removeIdx = -1;
+  if (ownedId) {
+    removeIdx = farm.equipment.findIndex((eq) => eq.id === ownedId);
+  }
+  if (removeIdx === -1 && listingId) {
+    removeIdx = farm.equipment.findIndex((eq) => eq.listingId === listingId);
+  }
+  if (removeIdx === -1 && modelId) {
+    removeIdx = farm.equipment.findIndex((eq) => eq.modelId === modelId);
+  }
+
+  let removedEquipment = null;
+  if (removeIdx >= 0) {
+    [removedEquipment] = farm.equipment.splice(removeIdx, 1);
+  }
+
+  const today = dateStr || getLocalDateStr();
+  farm.cash = round2(farm.cash + absPrice);
+
+  const entry = {
+    id: makeId('entry'),
+    type: 'equip_add',
+    dateStr: today,
+    createdAt: new Date().toISOString(),
+    amount: absPrice,
+    category: `Sold ${String(category || 'Equipment').trim()}`,
+    note: cleanTitle,
+    listingId: listingId || removedEquipment?.listingId || null,
+    modelId: modelId || removedEquipment?.modelId || null,
+    removedEquipment,
+  };
+  farm.ledger.unshift(entry);
+  return { ok: true, state: next, entry, removedEquipment };
+}
+function setBinCount(state, farmId, targetCount) {
+  const parsed = Math.round(Number(targetCount));
+  if (!Number.isFinite(parsed)) {
+    return { ok: false, state, error: 'Enter a valid number of bins.' };
+  }
+  const desired = Math.min(MAX_BINS, Math.max(MIN_BINS, parsed));
+  const next = cloneState(state);
+  const farm = findFarm(next, farmId);
+  if (!farm) return { ok: false, state, error: 'Farm not found.' };
+
+  const current = farm.bins.length;
+  if (desired > current) {
+    for (let i = current + 1; i <= desired; i++) {
+      let num = i;
+      let candidateId = `bin-${num}`;
+      while (farm.bins.some((b) => b.id === candidateId)) {
+        num++;
+        candidateId = `bin-${num}`;
+      }
+      farm.bins.push({
+        id: candidateId,
+        name: `Bin ${num}`,
+        capacityBu: DEFAULT_BIN_CAPACITY,
+        cropId: null,
+        bushels: 0,
+        loads: 0,
+      });
+    }
+  } else if (desired < current) {
+    const toRemove = farm.bins.slice(desired);
+    const nonEmpty = toRemove.find((b) => b.bushels > 0);
+    if (nonEmpty) {
+      return {
+        ok: false,
+        state,
+        error: `Cannot remove ${nonEmpty.name} because it still holds ${nonEmpty.bushels.toLocaleString()} bu. Empty or haul it out first.`,
+      };
+    }
+    farm.bins = farm.bins.slice(0, desired);
+  }
+
+  return { ok: true, state: next };
+}
+function updateBinMeta(state, farmId, binId, { name, capacityBu }) {
+  const next = cloneState(state);
+  const farm = findFarm(next, farmId);
+  if (!farm) return { ok: false, state, error: 'Farm not found.' };
+  const bin = farm.bins.find((b) => b.id === binId);
+  if (!bin) return { ok: false, state, error: 'Bin not found.' };
+
+  if (typeof name === 'string' && name.trim().length > 0) {
+    bin.name = name.trim();
+  }
+  if (capacityBu !== undefined && capacityBu !== null && capacityBu !== '') {
+    const cap = Number(capacityBu);
+    if (!Number.isFinite(cap) || cap < 100) {
+      return { ok: false, state, error: 'Bin capacity must be at least 100 bushels.' };
+    }
+    bin.capacityBu = Math.round(cap);
+  }
+
+  return { ok: true, state: next };
+}
+function logElevatorLoad(state, farmId, { cropId, bushels, pricePerBu, dateStr, note = '' }) {
+  if (!CROP_MAP[cropId]) return { ok: false, state, error: 'Unknown crop.' };
+  const bu = round2(Number(bushels));
+  const price = round2(Number(pricePerBu));
+  if (!Number.isFinite(bu) || bu <= 0) {
+    return { ok: false, state, error: 'Bushels must be greater than 0.' };
+  }
+  if (!Number.isFinite(price) || price <= 0) {
+    return { ok: false, state, error: 'Price per bushel must be greater than $0.' };
+  }
+
+  const next = cloneState(state);
+  const farm = findFarm(next, farmId);
+  if (!farm) return { ok: false, state, error: 'Farm not found.' };
+
+  const payout = round2(bu * price);
+  farm.cash = round2(farm.cash + payout);
+
+  const entry = {
+    id: makeId('entry'),
+    type: 'elevator',
+    dateStr: dateStr || getLocalDateStr(),
+    createdAt: new Date().toISOString(),
+    cropId,
+    bushels: bu,
+    pricePerBu: price,
+    amount: payout,
+    category: 'Elevator Sale',
+    note: String(note || '').trim(),
+  };
+  farm.ledger.unshift(entry);
+  return { ok: true, state: next, entry };
+}
+function logHomeBinLoad(
+  state,
+  farmId,
+  { cropId, bushels, binId, dateStr, note = '', allowMix = false }
+) {
+  if (!CROP_MAP[cropId]) return { ok: false, state, error: 'Unknown crop.' };
+  const bu = round2(Number(bushels));
+  if (!Number.isFinite(bu) || bu <= 0) {
+    return { ok: false, state, error: 'Bushels must be greater than 0.' };
+  }
+
+  const next = cloneState(state);
+  const farm = findFarm(next, farmId);
+  if (!farm) return { ok: false, state, error: 'Farm not found.' };
+  const bin = farm.bins.find((b) => b.id === binId);
+  if (!bin) return { ok: false, state, error: 'Please select a valid home bin.' };
+
+  if (bin.bushels > 0 && bin.cropId && bin.cropId !== cropId && !allowMix) {
+    return {
+      ok: false,
+      state,
+      conflictCrop: bin.cropId,
+      error: `${bin.name} already holds ${CROP_MAP[bin.cropId].name}. Confirm if you want to mix crops or pick another bin.`,
+    };
+  }
+
+  const prevCropId = bin.cropId;
+  const prevLoads = bin.loads;
+  bin.bushels = round2(bin.bushels + bu);
+  bin.loads = Math.max(0, Math.round(bin.loads + 1));
+  bin.cropId = cropId;
+
+  const entry = {
+    id: makeId('entry'),
+    type: 'bin_in',
+    dateStr: dateStr || getLocalDateStr(),
+    createdAt: new Date().toISOString(),
+    cropId,
+    bushels: bu,
+    pricePerBu: 0,
+    amount: 0,
+    binId: bin.id,
+    binName: bin.name,
+    prevBinCropId: prevCropId,
+    prevBinLoads: prevLoads,
+    category: 'Stored in Bin',
+    note: String(note || '').trim(),
+  };
+  farm.ledger.unshift(entry);
+  return { ok: true, state: next, entry };
+}
+function sellFromBin(state, farmId, { binId, bushels, pricePerBu, dateStr, note = '' }) {
+  const next = cloneState(state);
+  const farm = findFarm(next, farmId);
+  if (!farm) return { ok: false, state, error: 'Farm not found.' };
+  const bin = farm.bins.find((b) => b.id === binId);
+  if (!bin) return { ok: false, state, error: 'Bin not found.' };
+  if (bin.bushels <= 0 || !bin.cropId) {
+    return { ok: false, state, error: `${bin.name} is empty.` };
+  }
+
+  const requested = round2(Number(bushels));
+  const price = round2(Number(pricePerBu));
+  if (!Number.isFinite(requested) || requested <= 0) {
+    return { ok: false, state, error: 'Bushels must be greater than 0.' };
+  }
+  if (!Number.isFinite(price) || price <= 0) {
+    return { ok: false, state, error: 'Price per bushel must be greater than $0.' };
+  }
+
+  const sold = round2(Math.min(requested, bin.bushels));
+  const payout = round2(sold * price);
+  const cropId = bin.cropId;
+  const prevLoads = bin.loads;
+  const prevBushels = bin.bushels;
+
+  bin.bushels = round2(Math.max(0, bin.bushels - sold));
+  if (bin.bushels <= 0) {
+    bin.bushels = 0;
+    bin.loads = 0;
+    bin.cropId = null;
+  } else {
+    const loadsRemoved = Math.max(1, Math.round(sold / DEFAULT_BUSHELS));
+    bin.loads = Math.max(1, bin.loads - loadsRemoved);
+  }
+  const loadsDelta = prevLoads - bin.loads;
+
+  farm.cash = round2(farm.cash + payout);
+
+  const entry = {
+    id: makeId('entry'),
+    type: 'bin_sell',
+    dateStr: dateStr || getLocalDateStr(),
+    createdAt: new Date().toISOString(),
+    cropId,
+    bushels: sold,
+    pricePerBu: price,
+    amount: payout,
+    binId: bin.id,
+    binName: bin.name,
+    prevBinCropId: cropId,
+    prevBinLoads: prevLoads,
+    prevBinBushels: prevBushels,
+    loadsDelta,
+    category: 'Bin → Elevator',
+    note: String(note || '').trim(),
+  };
+  farm.ledger.unshift(entry);
+  return { ok: true, state: next, entry };
+}
+function emptyBin(state, farmId, binId) {
+  const next = cloneState(state);
+  const farm = findFarm(next, farmId);
+  if (!farm) return { ok: false, state, error: 'Farm not found.' };
+  const bin = farm.bins.find((b) => b.id === binId);
+  if (!bin) return { ok: false, state, error: 'Bin not found.' };
+  bin.bushels = 0;
+  bin.loads = 0;
+  bin.cropId = null;
+  return { ok: true, state: next };
+}
+function deleteLedgerEntry(state, farmId, entryId) {
+  const next = cloneState(state);
+  const farm = findFarm(next, farmId);
+  if (!farm) return { ok: false, state, error: 'Farm not found.' };
+
+  const idx = farm.ledger.findIndex((e) => e.id === entryId);
+  if (idx === -1) return { ok: false, state, error: 'Entry not found.' };
+  const entry = farm.ledger[idx];
+
+  switch (entry.type) {
+    case 'elevator':
+    case 'cash_set':
+      farm.cash = round2(farm.cash - (Number(entry.amount) || 0));
+      break;
+
+    case 'equip_spend':
+      farm.cash = round2(farm.cash - (Number(entry.amount) || 0));
+      if (entry.equipmentId && Array.isArray(farm.equipment)) {
+        const eqIdx = farm.equipment.findIndex((eq) => eq.id === entry.equipmentId);
+        if (eqIdx >= 0) farm.equipment.splice(eqIdx, 1);
+      }
+      break;
+
+    case 'equip_add':
+      farm.cash = round2(farm.cash - (Number(entry.amount) || 0));
+      if (entry.removedEquipment) {
+        if (!Array.isArray(farm.equipment)) farm.equipment = [];
+        const already = farm.equipment.some((eq) => eq.id === entry.removedEquipment.id);
+        if (!already) farm.equipment.unshift(entry.removedEquipment);
+      }
+      break;
+
+    case 'bin_in': {
+      const bin = farm.bins.find((b) => b.id === entry.binId);
+      if (bin) {
+        bin.bushels = round2(Math.max(0, bin.bushels - (Number(entry.bushels) || 0)));
+        if (bin.bushels <= 0) {
+          bin.bushels = 0;
+          bin.loads = 0;
+          bin.cropId = null;
+        } else {
+          bin.loads = Math.max(0, (Number(bin.loads) || 0) - 1);
+          if (entry.prevBinCropId) {
+            bin.cropId = entry.prevBinCropId;
+          }
+        }
+      }
+      break;
+    }
+
+    case 'bin_sell': {
+      farm.cash = round2(farm.cash - (Number(entry.amount) || 0));
+      const bin = farm.bins.find((b) => b.id === entry.binId);
+      if (bin) {
+        bin.bushels = round2(bin.bushels + (Number(entry.bushels) || 0));
+        const restoreLoads = Number.isFinite(entry.loadsDelta)
+          ? Math.max(1, entry.loadsDelta)
+          : Math.max(1, Math.round((Number(entry.bushels) || 0) / DEFAULT_BUSHELS));
+        bin.loads = Math.max(0, bin.loads + restoreLoads);
+        if (!bin.cropId && entry.cropId) {
+          bin.cropId = entry.cropId;
+        }
+      }
+      break;
+    }
+
+    default:
+      break;
+  }
+
+  farm.ledger.splice(idx, 1);
+  return { ok: true, state: next, removed: entry };
+}
+function getFarmStats(farm, dailyPrices = {}) {
+  const byCrop = {};
+  for (const crop of CROPS) {
+    byCrop[crop.id] = {
+      cropId: crop.id,
+      elevatorLoads: 0,
+      elevatorBushels: 0,
+      elevatorRevenue: 0,
+      binLoadsHauled: 0,
+      binBushelsHauled: 0,
+      storedBushels: 0,
+      storedLoads: 0,
+    };
+  }
+
+  let elevatorLoads = 0;
+  let elevatorBushels = 0;
+  let elevatorRevenue = 0;
+  let binLoadsHauled = 0;
+  let binBushelsHauled = 0;
+
+  for (const e of farm.ledger || []) {
+    if (e.type === 'elevator' || e.type === 'bin_sell') {
+      elevatorLoads += 1;
+      elevatorBushels += Number(e.bushels) || 0;
+      elevatorRevenue += Number(e.amount) || 0;
+      if (e.cropId && byCrop[e.cropId]) {
+        byCrop[e.cropId].elevatorLoads += 1;
+        byCrop[e.cropId].elevatorBushels += Number(e.bushels) || 0;
+        byCrop[e.cropId].elevatorRevenue += Number(e.amount) || 0;
+      }
+    } else if (e.type === 'bin_in') {
+      binLoadsHauled += 1;
+      binBushelsHauled += Number(e.bushels) || 0;
+      if (e.cropId && byCrop[e.cropId]) {
+        byCrop[e.cropId].binLoadsHauled += 1;
+        byCrop[e.cropId].binBushelsHauled += Number(e.bushels) || 0;
+      }
+    }
+  }
+
+  let binBushelsCurrent = 0;
+  let binLoadsCurrent = 0;
+  let storedValue = 0;
+
+  for (const b of farm.bins || []) {
+    const bu = Number(b.bushels) || 0;
+    const ld = Number(b.loads) || 0;
+    binBushelsCurrent += bu;
+    binLoadsCurrent += ld;
+    if (bu > 0 && b.cropId && byCrop[b.cropId]) {
+      byCrop[b.cropId].storedBushels += bu;
+      byCrop[b.cropId].storedLoads += ld;
+      const p = dailyPrices[b.cropId]?.price || 0;
+      storedValue += bu * p;
+    }
+  }
+
+  return {
+    elevatorLoads,
+    elevatorBushels: round2(elevatorBushels),
+    elevatorRevenue: round2(elevatorRevenue),
+    binLoadsHauled,
+    binBushelsHauled: round2(binBushelsHauled),
+    binBushelsCurrent: round2(binBushelsCurrent),
+    binLoadsCurrent,
+    totalLoads: elevatorLoads + binLoadsHauled,
+    storedValue: round2(storedValue),
+    byCrop,
+  };
+}
+async function hashPasscode(passcode) {
+  const clean = String(passcode || '').trim();
+  if (!clean) return null;
+  const salted = `floor-farm-tracker-v1::${clean}`;
+
+  if (typeof globalThis !== 'undefined' && globalThis.crypto?.subtle) {
+    try {
+      const data = new TextEncoder().encode(salted);
+      const digest = await globalThis.crypto.subtle.digest('SHA-256', data);
+      return Array.from(new Uint8Array(digest))
+        .map((b) => b.toString(16).padStart(2, '0'))
+        .join('');
+    } catch {
+      // Fallback below for restricted file:// environments
+    }
+  }
+
+  // Deterministic 64-bit FNV-1a style fallback when crypto.subtle is unavailable
+  let h1 = 0x811c9dc5 >>> 0;
+  let h2 = 0x1000193 >>> 0;
+  for (let i = 0; i < salted.length; i++) {
+    const ch = salted.charCodeAt(i);
+    h1 ^= ch;
+    h1 = Math.imul(h1, 0x01000193) >>> 0;
+    h2 ^= ch + i;
+    h2 = Math.imul(h2, 0x85ebca6b) >>> 0;
+  }
+  return `fb-${h1.toString(16).padStart(8, '0')}${h2.toString(16).padStart(8, '0')}`;
+}
+
+
+// --- app.js ---
+
+const SESSION_UNLOCK_KEY = 'floor-farm-tracker.unlocked';
+
+const CATEGORIES = {
+  spend: ['Buy Equipment', 'Land / Rent', 'Seed / Fuel', 'Grain Bin', 'Repairs / Parts'],
+  add: ['Sell Equipment', 'Custom Work', 'Cash Crop Bonus', 'Other Income'],
+};
+
+let appState = loadState();
+let todayStr = getLocalDateStr();
+let dailyPrices = getDailyPrices(todayStr);
+let priceHistory = getPriceHistory(todayStr, 14);
+let dailyListings = getDailyEquipmentListings(todayStr);
+
+let activeTab = 'elevator';
+let selectedCropId = 'soybeans';
+let selectedDest = 'elevator';
+let selectedAdjKind = 'spend';
+let selectedAdjCategory = CATEGORIES.spend[0];
+let ledgerFilter = 'all';
+let equipView = 'browse';
+let equipQuery = '';
+let equipCategory = 'all';
+let equipBrand = 'all';
+let equipCondition = 'all';
+let equipOnSaleOnly = false;
+let equipSort = 'sale-first';
+let pendingSellBinId = null;
+let pendingEditBinId = null;
+let pendingSharedState = null;
+let toastTimer = null;
+
+function esc(val) {
+  return String(val ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function fmtMoney(val, showSign = false) {
+  const num = Number(val) || 0;
+  const abs = Math.abs(num);
+  const str = abs.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  if (num < 0) return `-$${str}`;
+  if (showSign && num > 0) return `+$${str}`;
+  return `$${str}`;
+}
+
+function fmtMoneyShort(val) {
+  const num = Number(val) || 0;
+  const abs = Math.abs(num);
+  const str = Math.round(abs).toLocaleString('en-US');
+  return num < 0 ? `-$${str}` : `$${str}`;
+}
+
+function fmtBu(val) {
+  return Math.round(Number(val) || 0).toLocaleString('en-US');
+}
+
+function loadState() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return createDefaultState();
+    return normalizeState(JSON.parse(raw));
+  } catch {
+    return createDefaultState();
+  }
+}
+
+function saveState(nextState) {
+  appState = nextState;
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+  } catch {
+    // Ignore storage quota errors cleanly
+  }
+}
+
+function showToast(msg, isError = false) {
+  const el = document.getElementById('toast');
+  if (!el) return;
+  el.textContent = msg;
+  el.classList.toggle('error', isError);
+  el.classList.remove('hidden');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.add('hidden'), 3200);
+}
+
+function openModal(id) {
+  document.getElementById(id)?.classList.remove('hidden');
+}
+
+function closeModal(id) {
+  document.getElementById(id)?.classList.add('hidden');
+}
+
+function formatReadableDate(dateStr) {
+  const parts = String(dateStr).split('-').map(Number);
+  if (parts.length !== 3) return dateStr;
+  const d = new Date(parts[0], parts[1] - 1, parts[2]);
+  return d.toLocaleDateString('en-US', {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  });
+}
+
+function buildSparklineSvg(points, color) {
+  if (!points || points.length < 2) return '';
+  const w = 180;
+  const h = 36;
+  const pad = 4;
+  const values = points.map((p) => p.price);
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const range = Math.max(0.5, max - min);
+
+  const coords = points.map((p, idx) => {
+    const x = pad + (idx / (points.length - 1)) * (w - pad * 2);
+    const y = h - pad - ((p.price - min) / range) * (h - pad * 2);
+    return [x, y];
+  });
+
+  const line = coords.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
+  const last = coords[coords.length - 1];
+  const area = `${pad},${h - pad} ${line} ${(w - pad).toFixed(1)},${h - pad}`;
+
+  return `
+    <svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true">
+      <polygon points="${area}" fill="${color}" fill-opacity="0.14"></polygon>
+      <polyline points="${line}" fill="none" stroke="${color}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></polyline>
+      <circle cx="${last[0].toFixed(1)}" cy="${last[1].toFixed(1)}" r="3.4" fill="${color}"></circle>
+    </svg>
+  `;
+}
+
+function bytesToBase64Url(bytes) {
+  let bin = '';
+  for (let i = 0; i < bytes.length; i++) {
+    bin += String.fromCharCode(bytes[i]);
+  }
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function base64UrlToBytes(str) {
+  const b64 = String(str).replace(/-/g, '+').replace(/_/g, '/');
+  const pad = b64 + '==='.slice((b64.length + 3) % 4);
+  const bin = atob(pad);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) {
+    bytes[i] = bin.charCodeAt(i);
+  }
+  return bytes;
+}
+
+function compactStateForShare(stateObj) {
+  const farms = (stateObj.farms || []).map((f) => ({
+    ...f,
+    ledger: (f.ledger || []).map((e) => {
+      const { createdAt, prevBinCropId, prevBinLoads, prevBinBushels, removedEquipment, ...rest } = e;
+      return rest;
+    }),
+  }));
+  return {
+    version: 1,
+    activeFarmId: stateObj.activeFarmId,
+    farms,
+  };
+}
+
+async function encodeSharePayload(stateObj) {
+  const json = JSON.stringify(compactStateForShare(stateObj));
+  const rawBytes = new TextEncoder().encode(json);
+
+  if (typeof CompressionStream === 'function') {
+    try {
+      const cs = new CompressionStream('deflate-raw');
+      const writer = cs.writable.getWriter();
+      writer.write(rawBytes);
+      writer.close();
+      const buf = await new Response(cs.readable).arrayBuffer();
+      return `z:${bytesToBase64Url(new Uint8Array(buf))}`;
+    } catch {
+      // Fallback below
+    }
+  }
+  return bytesToBase64Url(rawBytes);
+}
+
+async function decodeSharePayload(encoded) {
+  const raw = String(encoded || '');
+  let bytes;
+
+  if (raw.startsWith('z:')) {
+    const compressed = base64UrlToBytes(raw.slice(2));
+    if (typeof DecompressionStream !== 'function') {
+      throw new Error('Browser cannot decompress sync link.');
+    }
+    const ds = new DecompressionStream('deflate-raw');
+    const writer = ds.writable.getWriter();
+    writer.write(compressed);
+    writer.close();
+    const buf = await new Response(ds.readable).arrayBuffer();
+    bytes = new Uint8Array(buf);
+  } else {
+    bytes = base64UrlToBytes(raw);
+  }
+
+  const json = new TextDecoder().decode(bytes);
+  return normalizeState(JSON.parse(json));
+}
+
+function getShortShareUrl() {
+  if (window.location.protocol === 'file:') {
+    return 'Open the published link or send floor-farm-tracker.html';
+  }
+  return window.location.origin + window.location.pathname;
+}
+
+function updateShortLinkBox() {
+  const box = document.getElementById('shortLinkBox');
+  if (box) box.value = getShortShareUrl();
+}
+
+async function checkIncomingShareHash() {
+  const hash = window.location.hash || '';
+  if (!hash.startsWith('#share=')) return;
+  try {
+    const encoded = hash.slice('#share='.length);
+    const parsed = await decodeSharePayload(encoded);
+    pendingSharedState = parsed;
+    const names = parsed.farms.map((f) => f.name).join(', ');
+    document.getElementById('shareImportText').textContent =
+      `Shared snapshot opened (${parsed.farms.length} farm${parsed.farms.length === 1 ? '' : 's'}: ${names}).`;
+    document.getElementById('shareImportBanner').classList.remove('hidden');
+  } catch {
+    showToast('Could not read the shared farm link.', true);
+  }
+}
+
+function checkLockState() {
+  const isProtected = Boolean(appState.passcodeHash);
+  const dot = document.getElementById('lockStatusDot');
+  dot?.classList.toggle('locked', isProtected);
+
+  const badge = document.getElementById('passcodeBadge');
+  const lockNowBtn = document.getElementById('btnLockNow');
+  const removeBtn = document.getElementById('btnRemovePasscode');
+  if (badge) {
+    badge.textContent = isProtected ? 'Passcode On' : 'Unlocked';
+    badge.className = isProtected ? 'badge badge-amber' : 'badge';
+  }
+  lockNowBtn?.classList.toggle('hidden', !isProtected);
+  removeBtn?.classList.toggle('hidden', !isProtected);
+
+  if (!isProtected) {
+    document.getElementById('lockScreen')?.classList.add('hidden');
+    return;
+  }
+
+  let unlocked = false;
+  try {
+    unlocked = sessionStorage.getItem(SESSION_UNLOCK_KEY) === appState.passcodeHash;
+  } catch {
+    unlocked = false;
+  }
+  document.getElementById('lockScreen')?.classList.toggle('hidden', unlocked);
+}
+
+function refreshMarketIfNewDay() {
+  const nowStr = getLocalDateStr();
+  if (nowStr !== todayStr) {
+    todayStr = nowStr;
+    dailyPrices = getDailyPrices(todayStr);
+    priceHistory = getPriceHistory(todayStr, 14);
+    dailyListings = getDailyEquipmentListings(todayStr);
+    renderAll();
+    showToast(`New day! Grain prices and today's equipment sales updated for ${formatReadableDate(todayStr)}.`);
+  }
+}
+
+function updateCountdown() {
+  refreshMarketIfNewDay();
+  const label = document.getElementById('marketDateLabel');
+  if (label) label.textContent = formatReadableDate(todayStr);
+
+  const ms = msUntilNextDay();
+  const totalSec = Math.floor(ms / 1000);
+  const hh = String(Math.floor(totalSec / 3600)).padStart(2, '0');
+  const mm = String(Math.floor((totalSec % 3600) / 60)).padStart(2, '0');
+  const ss = String(totalSec % 60).padStart(2, '0');
+  const cd = document.getElementById('marketCountdown');
+  if (cd) cd.textContent = `New prices in ${hh}:${mm}:${ss}`;
+}
+
+function renderHeader() {
+  const farm = getActiveFarm(appState);
+  const select = document.getElementById('farmSelect');
+  if (select) {
+    select.innerHTML = appState.farms
+      .map((f) => `<option value="${esc(f.id)}" ${f.id === farm.id ? 'selected' : ''}>${esc(f.name)}</option>`)
+      .join('');
+  }
+  const cashEl = document.getElementById('headerCashValue');
+  if (cashEl) cashEl.textContent = fmtMoney(farm.cash);
+
+  const cashPill = document.getElementById('cashPill');
+  if (cashPill) cashPill.classList.toggle('negative', farm.cash < 0);
+
+  const binBadge = document.getElementById('tabBinBadge');
+  if (binBadge) binBadge.textContent = String(farm.bins.length);
+
+  const equipBadge = document.getElementById('tabEquipBadge');
+  if (equipBadge) equipBadge.textContent = String((farm.equipment || []).length);
+}
+
+function renderCropBoard() {
+  const grid = document.getElementById('cropBoardGrid');
+  if (!grid) return;
+
+  grid.innerHTML = CROPS.map((crop) => {
+    const info = dailyPrices[crop.id];
+    const isSelected = crop.id === selectedCropId;
+    const isUp = info.delta >= 0;
+    const arrow = isUp ? '▲' : '▼';
+    const deltaText = info.delta < 0
+      ? `-$${Math.abs(info.delta).toFixed(2)}`
+      : `${info.delta > 0 ? '+' : ''}$${info.delta.toFixed(2)}`;
+    const spark = buildSparklineSvg(priceHistory[crop.id], isUp ? '#4ade80' : '#f87171');
+
+    return `
+      <button type="button" class="crop-card ${isSelected ? 'selected' : ''}" data-crop-card="${esc(crop.id)}">
+        <div class="crop-card-top">
+          <div class="crop-name-wrap">
+            <span class="crop-swatch" style="background:${crop.color}"></span>
+            <div>
+              <div class="crop-name">${esc(crop.name)}</div>
+              <div class="crop-base">$${crop.realAvg.toFixed(2)} avg × 3 = $${crop.basePrice.toFixed(2)} base</div>
+            </div>
+          </div>
+          <span class="signal-badge signal-${info.signal}">${info.signal}</span>
+        </div>
+
+        <div class="crop-price-row">
+          <div class="crop-price">$${info.price.toFixed(2)}<small>/bu</small></div>
+          <div class="delta ${isUp ? 'up' : 'down'}">${deltaText} ${arrow}</div>
+        </div>
+
+        <div class="sparkline-wrap">${spark}</div>
+
+        <div class="crop-card-foot">
+          <span>14-day trend</span>
+          <span>1,100 bu = <strong>${fmtMoneyShort(info.load1100Value)}</strong></span>
+        </div>
+      </button>
+    `;
+  }).join('');
+}
+
+function renderDispatchForm() {
+  const farm = getActiveFarm(appState);
+
+  const pills = document.getElementById('cropSelectPills');
+  if (pills) {
+    pills.innerHTML = CROPS.map((crop) => {
+      const p = dailyPrices[crop.id].price;
+      return `
+        <button type="button" class="crop-pill ${crop.id === selectedCropId ? 'active' : ''}" data-crop-pill="${esc(crop.id)}">
+          ${esc(crop.short)}
+          <span>$${p.toFixed(2)}</span>
+        </button>
+      `;
+    }).join('');
+  }
+
+  document.querySelectorAll('.dest-btn').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.dest === selectedDest);
+  });
+
+  const binGroup = document.getElementById('binPickerGroup');
+  const binSelect = document.getElementById('loadBinSelect');
+  binGroup?.classList.toggle('hidden', selectedDest !== 'bin');
+
+  if (binSelect) {
+    const prevVal = binSelect.value;
+    binSelect.innerHTML = farm.bins
+      .map((b) => {
+        const cropLabel = b.bushels > 0 && b.cropId
+          ? `${CROP_MAP[b.cropId].name} • ${fmtBu(b.bushels)} bu (${b.loads} load${b.loads === 1 ? '' : 's'})`
+          : 'Empty';
+        return `<option value="${esc(b.id)}">${esc(b.name)} — ${esc(cropLabel)}</option>`;
+      })
+      .join('');
+    if (farm.bins.some((b) => b.id === prevVal)) {
+      binSelect.value = prevVal;
+    }
+  }
+
+  updateLoadPreview();
+}
+
+function updateLoadPreview() {
+  const farm = getActiveFarm(appState);
+  const buInput = document.getElementById('loadBushels');
+  const bu = Math.max(0, Number(buInput?.value) || 0);
+  const crop = CROP_MAP[selectedCropId];
+  const price = dailyPrices[selectedCropId].price;
+
+  document.querySelectorAll('#loadForm .chip[data-bu]').forEach((c) => {
+    c.classList.toggle('active', Number(c.dataset.bu) === bu);
+  });
+
+  const titleEl = document.getElementById('loadPreviewTitle');
+  const subEl = document.getElementById('loadPreviewSub');
+  const amtEl = document.getElementById('loadPreviewAmount');
+  const submitBtn = document.getElementById('btnRecordLoad');
+  const warnEl = document.getElementById('binMixWarning');
+  const confirmWrap = document.getElementById('binMixConfirmWrap');
+  const confirmCb = document.getElementById('binMixConfirm');
+
+  if (selectedDest === 'elevator') {
+    const payout = bu * price;
+    titleEl.textContent = `Payout to ${farm.name}`;
+    subEl.textContent = `${fmtBu(bu)} bu ${crop.name} @ $${price.toFixed(2)}/bu`;
+    amtEl.textContent = fmtMoney(payout, true);
+    amtEl.classList.remove('bin-mode');
+    submitBtn.textContent = 'Deliver Load to Elevator';
+    warnEl?.classList.add('hidden');
+    confirmWrap?.classList.add('hidden');
+  } else {
+    const binSelect = document.getElementById('loadBinSelect');
+    const bin = farm.bins.find((b) => b.id === binSelect?.value) || farm.bins[0];
+    titleEl.textContent = `Store in ${bin ? bin.name : 'Home Bin'} (No Payout)`;
+    subEl.textContent = `${fmtBu(bu)} bu ${crop.name} • Worth ${fmtMoneyShort(bu * price)} at today's price`;
+    amtEl.textContent = '$0.00 (Stored)';
+    amtEl.classList.add('bin-mode');
+    submitBtn.textContent = `Haul Load to ${bin ? bin.name : 'Bin'}`;
+
+    const mismatch = bin && bin.bushels > 0 && bin.cropId && bin.cropId !== selectedCropId;
+    if (mismatch) {
+      warnEl.textContent = `Heads up: ${bin.name} currently holds ${CROP_MAP[bin.cropId].name} (${fmtBu(bin.bushels)} bu). Pick an empty bin or confirm mixing below.`;
+      warnEl.classList.remove('hidden');
+      confirmWrap.classList.remove('hidden');
+    } else {
+      warnEl.classList.add('hidden');
+      confirmWrap.classList.add('hidden');
+      if (confirmCb) confirmCb.checked = false;
+    }
+  }
+}
+
+function renderSummaryAndBreakdown() {
+  const farm = getActiveFarm(appState);
+  const stats = getFarmStats(farm, dailyPrices);
+
+  document.getElementById('summaryFarmTitle').textContent = `${farm.name} — Haul Summary`;
+  document.getElementById('kpiElevLoads').textContent = String(stats.elevatorLoads);
+  document.getElementById('kpiElevBu').textContent = `${fmtBu(stats.elevatorBushels)} bu sold`;
+  document.getElementById('kpiBinLoads').textContent = String(stats.binLoadsHauled);
+  document.getElementById('kpiBinBu').textContent = `${fmtBu(stats.binBushelsHauled)} bu hauled home`;
+  document.getElementById('kpiRevenue').textContent = fmtMoneyShort(stats.elevatorRevenue);
+  document.getElementById('kpiTotalLoads').textContent = `${stats.totalLoads} total load${stats.totalLoads === 1 ? '' : 's'}`;
+  document.getElementById('kpiStoredValue').textContent = fmtMoneyShort(stats.storedValue);
+  document.getElementById('kpiStoredBu').textContent = `${fmtBu(stats.binBushelsCurrent)} bu in bins now`;
+
+  const tbody = document.getElementById('cropBreakdownBody');
+  if (tbody) {
+    tbody.innerHTML = CROPS.map((crop) => {
+      const c = stats.byCrop[crop.id];
+      return `
+        <tr>
+          <td>
+            <span class="crop-swatch" style="background:${crop.color};display:inline-block;margin-right:6px"></span>
+            ${esc(crop.short)}
+          </td>
+          <td class="num">${c.elevatorLoads} <span class="muted">(${fmtBu(c.elevatorBushels)})</span></td>
+          <td class="num">${c.binLoadsHauled}</td>
+          <td class="num">${c.storedLoads > 0 ? `<strong>${c.storedLoads}</strong> <span class="muted">(${fmtBu(c.storedBushels)})</span>` : '—'}</td>
+        </tr>
+      `;
+    }).join('');
+  }
+}
+
+function renderBinsTab() {
+  const farm = getActiveFarm(appState);
+  const stats = getFarmStats(farm, dailyPrices);
+
+  const countInput = document.getElementById('binCountInput');
+  if (countInput && document.activeElement !== countInput) {
+    countInput.value = String(farm.bins.length);
+  }
+  document.getElementById('binsTotalBushels').textContent = `${fmtBu(stats.binBushelsCurrent)} bu`;
+  document.getElementById('binsTotalLoads').textContent = `${stats.binLoadsCurrent} load${stats.binLoadsCurrent === 1 ? '' : 's'}`;
+  document.getElementById('binsTotalValue').textContent = fmtMoney(stats.storedValue);
+
+  const grid = document.getElementById('binsGrid');
+  if (!grid) return;
+
+  grid.innerHTML = farm.bins.map((bin) => {
+    const hasGrain = bin.bushels > 0 && bin.cropId;
+    const crop = hasGrain ? CROP_MAP[bin.cropId] : null;
+    const pct = hasGrain ? Math.min(100, Math.max(8, (bin.bushels / Math.max(1, bin.capacityBu)) * 100)) : 0;
+    const estValue = hasGrain ? bin.bushels * dailyPrices[bin.cropId].price : 0;
+
+    return `
+      <article class="bin-card ${hasGrain ? 'filled' : ''}">
+        <div class="bin-card-head">
+          <div class="bin-title">${esc(bin.name)}</div>
+          <button type="button" class="btn btn-ghost btn-sm" data-edit-bin="${esc(bin.id)}">Edit</button>
+        </div>
+
+        <div class="bin-visual">
+          <div class="bin-roof"></div>
+          <div class="bin-fill" style="height:${pct.toFixed(1)}%;background:${crop ? crop.color : 'transparent'}"></div>
+          <div class="bin-visual-label">
+            <div class="bin-visual-bu">${fmtBu(bin.bushels)} bu</div>
+            <div class="bin-visual-crop" style="color:${crop ? crop.color : 'var(--muted)'}">${crop ? esc(crop.name) : 'Empty'}</div>
+          </div>
+        </div>
+
+        <div class="stack-sm">
+          <div class="bin-meta-row">
+            <span>Loads in bin</span>
+            <strong>${bin.loads} load${bin.loads === 1 ? '' : 's'}</strong>
+          </div>
+          <div class="bin-meta-row">
+            <span>Capacity</span>
+            <strong>${fmtBu(bin.capacityBu)} bu</strong>
+          </div>
+          <div class="bin-meta-row">
+            <span>Value today</span>
+            <strong class="${hasGrain ? 'accent-green' : ''}">${hasGrain ? fmtMoney(estValue) : '$0.00'}</strong>
+          </div>
+        </div>
+
+        ${
+          hasGrain
+            ? `<div class="btn-row">
+                 <button type="button" class="btn btn-primary btn-sm" style="flex:1" data-sell-bin="${esc(bin.id)}">Haul to Elevator</button>
+                 <button type="button" class="btn btn-ghost btn-sm" data-empty-bin="${esc(bin.id)}">Empty</button>
+               </div>`
+            : `<button type="button" class="btn btn-secondary btn-sm full-width" data-fill-bin="${esc(bin.id)}">Haul a Load Here</button>`
+        }
+      </article>
+    `;
+  }).join('');
+}
+
+function renderBankTab() {
+  const farm = getActiveFarm(appState);
+  document.getElementById('bankBalanceBadge').textContent = fmtMoney(farm.cash);
+
+  const cats = CATEGORIES[selectedAdjKind];
+  if (!cats.includes(selectedAdjCategory)) selectedAdjCategory = cats[0];
+
+  const chips = document.getElementById('categoryChips');
+  if (chips) {
+    chips.innerHTML = cats
+      .map((cat) => `<button type="button" class="chip ${cat === selectedAdjCategory ? 'active' : ''}" data-cat="${esc(cat)}">${esc(cat)}</button>`)
+      .join('');
+  }
+
+  document.querySelectorAll('.adj-btn').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.kind === selectedAdjKind);
+  });
+
+  const submitBtn = document.getElementById('btnAdjSubmit');
+  if (submitBtn) {
+    if (selectedAdjKind === 'spend') {
+      submitBtn.textContent = '− Record Expense';
+      submitBtn.className = 'btn btn-danger';
+    } else {
+      submitBtn.textContent = '+ Record Income';
+      submitBtn.className = 'btn btn-primary';
+    }
+  }
+
+  document.querySelectorAll('#ledgerFilters .chip').forEach((c) => {
+    c.classList.toggle('active', c.dataset.filter === ledgerFilter);
+  });
+
+  const body = document.getElementById('ledgerBody');
+  if (!body) return;
+
+  const filtered = (farm.ledger || []).filter((e) => {
+    if (ledgerFilter === 'all') return true;
+    if (ledgerFilter === 'elevator') return e.type === 'elevator' || e.type === 'bin_sell';
+    if (ledgerFilter === 'bins') return e.type === 'bin_in' || e.type === 'bin_sell';
+    if (ledgerFilter === 'money') return e.type === 'equip_add' || e.type === 'equip_spend' || e.type === 'cash_set';
+    return true;
+  });
+
+  if (filtered.length === 0) {
+    body.innerHTML = `<tr><td colspan="5" class="muted" style="text-align:center;padding:20px">No entries yet. Log a truckload or adjust cash to get started.</td></tr>`;
+    return;
+  }
+
+  body.innerHTML = filtered.map((e) => {
+    let badgeClass = 'badge';
+    let typeLabel = e.category || e.type;
+    let details = '';
+    let amtText = '';
+    let amtClass = '';
+
+    if (e.type === 'elevator' || e.type === 'bin_sell') {
+      badgeClass = 'badge badge-green';
+      typeLabel = e.type === 'bin_sell' ? 'Bin → Elevator' : 'Elevator Sale';
+      const cropName = CROP_MAP[e.cropId]?.name || e.cropId;
+      details = `${fmtBu(e.bushels)} bu ${cropName} @ $${Number(e.pricePerBu).toFixed(2)}/bu`;
+      if (e.binName) details += ` (from ${e.binName})`;
+      if (e.note) details += ` — ${e.note}`;
+      amtText = fmtMoney(e.amount, true);
+      amtClass = 'accent-green';
+    } else if (e.type === 'bin_in') {
+      badgeClass = 'badge badge-amber';
+      typeLabel = 'Stored in Bin';
+      const cropName = CROP_MAP[e.cropId]?.name || e.cropId;
+      details = `${fmtBu(e.bushels)} bu ${cropName} → ${e.binName || 'Bin'}`;
+      if (e.note) details += ` — ${e.note}`;
+      amtText = '$0.00 (Stored)';
+    } else if (e.type === 'equip_add') {
+      badgeClass = 'badge badge-green';
+      details = e.note || e.category || 'Added money';
+      amtText = fmtMoney(e.amount, true);
+      amtClass = 'accent-green';
+    } else if (e.type === 'equip_spend') {
+      badgeClass = 'badge badge-red';
+      details = e.note || e.category || 'Spent money';
+      amtText = fmtMoney(e.amount);
+      amtClass = 'error-text';
+    } else if (e.type === 'cash_set') {
+      badgeClass = 'badge';
+      details = `${e.note || 'Balance set'} (${fmtMoney(e.prevCash)} → ${fmtMoney(e.newCash)})`;
+      amtText = fmtMoney(e.amount, true);
+    }
+
+    return `
+      <tr>
+        <td style="white-space:nowrap">${esc(e.dateStr || '')}</td>
+        <td><span class="${badgeClass}">${esc(typeLabel)}</span></td>
+        <td>${esc(details)}</td>
+        <td class="num ${amtClass}" style="font-weight:700">${esc(amtText)}</td>
+        <td class="num"><button type="button" class="btn btn-ghost btn-sm" data-undo-entry="${esc(e.id)}">Undo</button></td>
+      </tr>
+    `;
+  }).join('');
+}
+
+function renderFarmsModal() {
+  const list = document.getElementById('farmsList');
+  if (!list) return;
+  list.innerHTML = appState.farms.map((f) => `
+    <div class="farm-row">
+      <input type="text" value="${esc(f.name)}" data-rename-input="${esc(f.id)}" aria-label="Farm name" />
+      <button type="button" class="btn btn-secondary btn-sm" data-save-rename="${esc(f.id)}">Save</button>
+      <button type="button" class="btn btn-ghost btn-sm" data-delete-farm="${esc(f.id)}" ${appState.farms.length <= 1 ? 'disabled' : ''}>Delete</button>
+    </div>
+  `).join('');
+}
+
+function getConditionBadgeClass(condition) {
+  if (condition === 'New') return 'cond-new';
+  if (condition === 'Used - Excellent') return 'cond-excellent';
+  if (condition === 'Used - Good') return 'cond-good';
+  return 'cond-fair';
+}
+
+function populateBrandFilter() {
+  const select = document.getElementById('equipBrandFilter');
+  if (!select || select.options.length > 0) return;
+  select.innerHTML = [
+    '<option value="all">All Brands</option>',
+    ...EQUIPMENT_BRANDS.map((b) => `<option value="${esc(b)}">${esc(b)}</option>`),
+  ].join('');
+}
+
+function renderEquipmentTab() {
+  const farm = getActiveFarm(appState);
+  const owned = farm.equipment || [];
+
+  populateBrandFilter();
+
+  const ownedByModel = new Map();
+  const ownedByListing = new Map();
+  for (const eq of owned) {
+    if (eq.modelId) {
+      ownedByModel.set(eq.modelId, (ownedByModel.get(eq.modelId) || 0) + 1);
+    } else if (eq.listingId) {
+      ownedByListing.set(eq.listingId, (ownedByListing.get(eq.listingId) || 0) + 1);
+    }
+  }
+
+  const saleCountToday = dailyListings.filter((l) => l.onSale).length;
+  document.getElementById('equipBrowseCount').textContent = String(dailyListings.length);
+  document.getElementById('equipShedCount').textContent = String(owned.length);
+
+  const saleTitle = document.getElementById('dailySalesTitle');
+  if (saleTitle) {
+    saleTitle.textContent = `Today's Daily Equipment Sales (${formatReadableDate(todayStr)})`;
+  }
+  const saleSub = document.getElementById('dailySalesSub');
+  if (saleSub) {
+    saleSub.textContent = `${saleCountToday} vehicles are discounted 15%–35% today — different vehicles go on sale every day at midnight.`;
+  }
+  const saleBtn = document.getElementById('btnToggleSaleOnly');
+  if (saleBtn) {
+    saleBtn.classList.toggle('active', equipOnSaleOnly);
+    saleBtn.textContent = equipOnSaleOnly
+      ? `Showing Today's Sales Only (${saleCountToday}) — Show All`
+      : `Show Only Today's Sales (${saleCountToday})`;
+  }
+
+  document.querySelectorAll('[data-equip-view]').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.equipView === equipView);
+  });
+  document.getElementById('equipBrowseView')?.classList.toggle('hidden', equipView !== 'browse');
+  document.getElementById('equipShedView')?.classList.toggle('hidden', equipView !== 'shed');
+
+  // Search clear button
+  document.getElementById('btnClearEquipSearch')?.classList.toggle('hidden', !equipQuery.trim());
+
+  // Category chips
+  const catWrap = document.getElementById('equipCategoryChips');
+  if (catWrap) {
+    const allCats = ['all', ...EQUIPMENT_CATEGORIES];
+    catWrap.innerHTML = allCats
+      .map((cat) => {
+        const label = cat === 'all' ? 'All Categories' : cat;
+        return `<button type="button" class="chip ${equipCategory === cat ? 'active' : ''}" data-equip-cat="${esc(cat)}">${esc(label)}</button>`;
+      })
+      .join('');
+  }
+
+  // Listings grid
+  const matches = searchEquipmentListings(dailyListings, {
+    query: equipQuery,
+    category: equipCategory,
+    brand: equipBrand,
+    condition: equipCondition,
+    onSaleOnly: equipOnSaleOnly,
+    sort: equipSort,
+  });
+
+  const countEl = document.getElementById('equipResultCount');
+  if (countEl) {
+    countEl.textContent = `Showing ${matches.length} of ${dailyListings.length} listings`;
+  }
+
+  const grid = document.getElementById('equipGrid');
+  if (grid) {
+    if (matches.length === 0) {
+      grid.innerHTML = `
+        <div class="equip-empty">
+          <h3>No matching equipment listings</h3>
+          <p class="muted">Try clearing your search or choosing another brand or category.</p>
+          <button type="button" class="btn btn-secondary btn-sm" id="btnResetEquipFilters">Reset All Filters</button>
+        </div>
+      `;
+    } else {
+      grid.innerHTML = matches
+        .map((item) => {
+          const brandColor = BRAND_COLORS[item.brand] || '#4ade80';
+          const ownedCount =
+            (item.modelId ? ownedByModel.get(item.modelId) || 0 : 0) +
+            (ownedByListing.get(item.id) || 0);
+          return `
+            <article class="equip-card ${item.onSale ? 'on-sale' : ''}" style="--brand-color:${brandColor}">
+              <div class="equip-card-top">
+                <span class="equip-brand-tag">${esc(item.brand)} • ${esc(item.category)}</span>
+                <div class="equip-badges">
+                  ${item.onSale ? `<span class="sale-badge">ON SALE • ${item.discountPct}% OFF</span>` : ''}
+                  ${ownedCount > 0 ? `<span class="badge badge-green">Owned ×${ownedCount}</span>` : ''}
+                  <span class="cond-badge ${getConditionBadgeClass(item.condition)}">${esc(item.condition)}</span>
+                </div>
+              </div>
+
+              <h4 class="equip-title">${esc(item.title)}</h4>
+              <div class="equip-specs">${esc(item.specs)}</div>
+
+              <div class="equip-meta-strip">
+                <span>${esc(item.year)} • ${esc(item.usage)}</span>
+                <span>${esc(item.location)}</span>
+              </div>
+
+              <div class="equip-price-row">
+                <div class="equip-price-stack">
+                  <div class="equip-price ${item.onSale ? 'sale-price' : ''}">${fmtMoneyShort(item.price)}</div>
+                  ${item.onSale ? `<span class="equip-old-price">${fmtMoneyShort(item.regularPrice)}</span>` : ''}
+                </div>
+                <span class="muted small">${item.onSale ? "Today's Deal" : 'MarketBook Price'}</span>
+              </div>
+
+              <div class="equip-actions">
+                <button type="button" class="btn btn-danger btn-sm" data-buy-listing="${esc(item.id)}">
+                  Buy (−${fmtMoneyShort(item.price)})
+                </button>
+                <button type="button" class="btn btn-primary btn-sm" data-sell-listing="${esc(item.id)}">
+                  Sell (+${fmtMoneyShort(item.price)})
+                </button>
+              </div>
+            </article>
+          `;
+        })
+        .join('');
+    }
+  }
+
+  // My Equipment Shed view
+  const totalValue = owned.reduce((sum, eq) => sum + (Number(eq.purchasePrice) || 0), 0);
+  document.getElementById('shedTotalUnits').textContent = `${owned.length} unit${owned.length === 1 ? '' : 's'}`;
+  document.getElementById('shedTotalValue').textContent = fmtMoneyShort(totalValue);
+
+  const shedGrid = document.getElementById('shedGrid');
+  if (shedGrid) {
+    if (owned.length === 0) {
+      shedGrid.innerHTML = `
+        <div class="equip-empty">
+          <h3>Your equipment shed is empty</h3>
+          <p class="muted">Buy tractors, combines, grain semis, or augers from the MarketBook listings to build out ${esc(farm.name)}'s fleet.</p>
+          <button type="button" class="btn btn-primary btn-sm" id="btnEmptyShedBrowse">Browse MarketBook</button>
+        </div>
+      `;
+    } else {
+      shedGrid.innerHTML = owned
+        .map((eq) => {
+          const brandColor = BRAND_COLORS[eq.brand] || '#4ade80';
+          return `
+            <article class="equip-card" style="--brand-color:${brandColor}">
+              <div class="equip-card-top">
+                <span class="equip-brand-tag">${esc(eq.brand || 'Equipment')} • ${esc(eq.category || 'Farm Gear')}</span>
+                <span class="cond-badge ${getConditionBadgeClass(eq.condition)}">${esc(eq.condition || 'Used')}</span>
+              </div>
+
+              <h4 class="equip-title">${esc(eq.title)}</h4>
+              <div class="equip-specs">${esc(eq.specs || '')}</div>
+
+              <div class="equip-meta-strip">
+                <span>${eq.year ? esc(eq.year) : '—'}</span>
+                <span>Bought ${esc(eq.purchasedAt || '')}</span>
+              </div>
+
+              <div class="equip-price-row">
+                <div class="equip-price">${fmtMoneyShort(eq.purchasePrice)}</div>
+                <span class="muted small">Value</span>
+              </div>
+
+              <button type="button" class="btn btn-primary btn-sm full-width" data-sell-owned="${esc(eq.id)}">
+                Sell from Shed (+${fmtMoneyShort(eq.purchasePrice)})
+              </button>
+            </article>
+          `;
+        })
+        .join('');
+    }
+  }
+}
+
+function renderAll() {
+  checkLockState();
+  renderHeader();
+  renderCropBoard();
+  renderDispatchForm();
+  renderSummaryAndBreakdown();
+  renderBinsTab();
+  renderEquipmentTab();
+  renderBankTab();
+}
+
+function switchTab(tabId) {
+  activeTab = tabId;
+  document.querySelectorAll('.tab').forEach((t) => {
+    const active = t.dataset.tab === tabId;
+    t.classList.toggle('active', active);
+    t.setAttribute('aria-selected', String(active));
+  });
+  document.querySelectorAll('.tab-panel').forEach((p) => {
+    p.classList.toggle('active', p.id === `tab-${tabId}`);
+  });
+  if (tabId === 'bins') renderBinsTab();
+  if (tabId === 'equipment') renderEquipmentTab();
+  if (tabId === 'bank') renderBankTab();
+}
+
+function updateSellBinPreview() {
+  if (!pendingSellBinId) return;
+  const farm = getActiveFarm(appState);
+  const bin = farm.bins.find((b) => b.id === pendingSellBinId);
+  if (!bin || !bin.cropId) return;
+  const raw = Math.max(0, Number(document.getElementById('sellBinBushels').value) || 0);
+  const sold = Math.min(raw, bin.bushels);
+  const price = dailyPrices[bin.cropId].price;
+  document.getElementById('sellBinPreviewSub').textContent =
+    `${fmtBu(sold)} bu ${CROP_MAP[bin.cropId].name} @ $${price.toFixed(2)}/bu`;
+  document.getElementById('sellBinPreviewAmount').textContent = fmtMoney(sold * price, true);
+}
+
+function wireEvents() {
+  // Tabs
+  document.querySelectorAll('.tab').forEach((btn) => {
+    btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+  });
+
+  // Header controls
+  document.getElementById('farmSelect').addEventListener('change', (e) => {
+    const res = selectFarm(appState, e.target.value);
+    if (res.ok) {
+      saveState(res.state);
+      renderAll();
+      showToast(`Switched to ${getActiveFarm(appState).name}.`);
+    }
+  });
+
+  document.getElementById('cashPill').addEventListener('click', () => switchTab('bank'));
+
+  document.getElementById('btnManageFarms').addEventListener('click', () => {
+    document.getElementById('farmsModalError').classList.add('hidden');
+    renderFarmsModal();
+    openModal('farmsModal');
+  });
+
+  document.getElementById('btnOpenShare').addEventListener('click', () => {
+    checkLockState();
+    updateShortLinkBox();
+    openModal('shareModal');
+  });
+
+  document.getElementById('btnCopyShortLink').addEventListener('click', async () => {
+    const shortUrl = getShortShareUrl();
+    const box = document.getElementById('shortLinkBox');
+    if (box) box.value = shortUrl;
+    if (window.location.protocol === 'file:') {
+      box?.select();
+      showToast('Send floor-farm-tracker.html or use the published link.');
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(shortUrl);
+      showToast('Short link copied!');
+    } catch {
+      box?.select();
+      showToast('Select and copy the short link above.');
+    }
+  });
+
+  // Close modal buttons & backdrop click
+  document.querySelectorAll('[data-close-modal]').forEach((btn) => {
+    btn.addEventListener('click', () => closeModal(btn.dataset.closeModal));
+  });
+  document.querySelectorAll('.modal').forEach((modal) => {
+    modal.addEventListener('click', (e) => {
+      if (e.target === modal) modal.classList.add('hidden');
+    });
+  });
+
+  // Crop cards & pills
+  document.getElementById('cropBoardGrid').addEventListener('click', (e) => {
+    const card = e.target.closest('[data-crop-card]');
+    if (!card) return;
+    selectedCropId = card.dataset.cropCard;
+    renderCropBoard();
+    renderDispatchForm();
+  });
+
+  document.getElementById('cropSelectPills').addEventListener('click', (e) => {
+    const pill = e.target.closest('[data-crop-pill]');
+    if (!pill) return;
+    selectedCropId = pill.dataset.cropPill;
+    renderCropBoard();
+    renderDispatchForm();
+  });
+
+  // Truckload form
+  document.getElementById('loadBushels').addEventListener('input', updateLoadPreview);
+  document.querySelectorAll('#loadForm .chip[data-bu]').forEach((chip) => {
+    chip.addEventListener('click', () => {
+      document.getElementById('loadBushels').value = chip.dataset.bu;
+      updateLoadPreview();
+    });
+  });
+
+  document.querySelectorAll('.dest-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      selectedDest = btn.dataset.dest;
+      renderDispatchForm();
+    });
+  });
+
+  document.getElementById('loadBinSelect').addEventListener('change', updateLoadPreview);
+
+  document.getElementById('loadForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const farm = getActiveFarm(appState);
+    const bushels = Number(document.getElementById('loadBushels').value);
+    const note = document.getElementById('loadNote').value;
+
+    if (selectedDest === 'elevator') {
+      const price = dailyPrices[selectedCropId].price;
+      const res = logElevatorLoad(appState, farm.id, {
+        cropId: selectedCropId,
+        bushels,
+        pricePerBu: price,
+        dateStr: todayStr,
+        note,
+      });
+      if (!res.ok) {
+        showToast(res.error, true);
+        return;
+      }
+      saveState(res.state);
+      document.getElementById('loadNote').value = '';
+      renderAll();
+      showToast(`Sold ${fmtBu(bushels)} bu ${CROP_MAP[selectedCropId].name} for ${fmtMoney(res.entry.amount)}!`);
+    } else {
+      const binId = document.getElementById('loadBinSelect').value;
+      const allowMix = document.getElementById('binMixConfirm').checked;
+      const res = logHomeBinLoad(appState, farm.id, {
+        cropId: selectedCropId,
+        bushels,
+        binId,
+        dateStr: todayStr,
+        note,
+        allowMix,
+      });
+      if (!res.ok) {
+        showToast(res.error, true);
+        return;
+      }
+      saveState(res.state);
+      document.getElementById('loadNote').value = '';
+      document.getElementById('binMixConfirm').checked = false;
+      renderAll();
+      showToast(`Stored ${fmtBu(bushels)} bu ${CROP_MAP[selectedCropId].name} in ${res.entry.binName} ($0 payout).`);
+    }
+  });
+
+  // Home Bins controls
+  document.getElementById('btnBinMinus').addEventListener('click', () => {
+    const inp = document.getElementById('binCountInput');
+    inp.value = String(Math.max(1, (Number(inp.value) || 1) - 1));
+  });
+  document.getElementById('btnBinPlus').addEventListener('click', () => {
+    const inp = document.getElementById('binCountInput');
+    inp.value = String(Math.min(30, (Number(inp.value) || 1) + 1));
+  });
+  document.getElementById('btnApplyBinCount').addEventListener('click', () => {
+    const farm = getActiveFarm(appState);
+    const errEl = document.getElementById('binToolbarError');
+    const desired = Number(document.getElementById('binCountInput').value);
+    const res = setBinCount(appState, farm.id, desired);
+    if (!res.ok) {
+      errEl.textContent = res.error;
+      errEl.classList.remove('hidden');
+      showToast(res.error, true);
+      return;
+    }
+    errEl.classList.add('hidden');
+    saveState(res.state);
+    renderAll();
+    showToast(`Updated home bins to ${getActiveFarm(appState).bins.length}.`);
+  });
+
+  document.getElementById('binsGrid').addEventListener('click', (e) => {
+    const farm = getActiveFarm(appState);
+    const sellBtn = e.target.closest('[data-sell-bin]');
+    if (sellBtn) {
+      const bin = farm.bins.find((b) => b.id === sellBtn.dataset.sellBin);
+      if (!bin || !bin.cropId) return;
+      pendingSellBinId = bin.id;
+      document.getElementById('sellBinTitle').textContent = `Haul from ${bin.name} to Elevator`;
+      document.getElementById('sellBinInfo').textContent =
+        `Currently storing ${fmtBu(bin.bushels)} bu of ${CROP_MAP[bin.cropId].name} (${bin.loads} load${bin.loads === 1 ? '' : 's'}).`;
+      document.getElementById('sellBinBushels').value = String(Math.min(DEFAULT_BUSHELS, Math.round(bin.bushels)));
+      document.getElementById('sellBinNote').value = '';
+      updateSellBinPreview();
+      openModal('sellBinModal');
+      return;
+    }
+
+    const editBtn = e.target.closest('[data-edit-bin]');
+    if (editBtn) {
+      const bin = farm.bins.find((b) => b.id === editBtn.dataset.editBin);
+      if (!bin) return;
+      pendingEditBinId = bin.id;
+      document.getElementById('editBinName').value = bin.name;
+      document.getElementById('editBinCap').value = String(bin.capacityBu);
+      openModal('editBinModal');
+      return;
+    }
+
+    const emptyBtn = e.target.closest('[data-empty-bin]');
+    if (emptyBtn) {
+      const bin = farm.bins.find((b) => b.id === emptyBtn.dataset.emptyBin);
+      if (!bin) return;
+      const res = emptyBin(appState, farm.id, bin.id);
+      if (res.ok) {
+        saveState(res.state);
+        renderAll();
+        showToast(`${bin.name} cleared.`);
+      }
+      return;
+    }
+
+    const fillBtn = e.target.closest('[data-fill-bin]');
+    if (fillBtn) {
+      selectedDest = 'bin';
+      switchTab('elevator');
+      renderDispatchForm();
+      document.getElementById('loadBinSelect').value = fillBtn.dataset.fillBin;
+      updateLoadPreview();
+    }
+  });
+
+  // Sell Bin modal
+  document.getElementById('sellBinBushels').addEventListener('input', updateSellBinPreview);
+  document.getElementById('sellBinQuickLoad').addEventListener('click', () => {
+    const farm = getActiveFarm(appState);
+    const bin = farm.bins.find((b) => b.id === pendingSellBinId);
+    if (!bin) return;
+    document.getElementById('sellBinBushels').value = String(Math.min(DEFAULT_BUSHELS, Math.round(bin.bushels)));
+    updateSellBinPreview();
+  });
+  document.getElementById('sellBinQuickAll').addEventListener('click', () => {
+    const farm = getActiveFarm(appState);
+    const bin = farm.bins.find((b) => b.id === pendingSellBinId);
+    if (!bin) return;
+    document.getElementById('sellBinBushels').value = String(Math.round(bin.bushels));
+    updateSellBinPreview();
+  });
+  document.getElementById('sellBinForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const farm = getActiveFarm(appState);
+    const bin = farm.bins.find((b) => b.id === pendingSellBinId);
+    if (!bin || !bin.cropId) return;
+    const bushels = Number(document.getElementById('sellBinBushels').value);
+    const note = document.getElementById('sellBinNote').value;
+    const price = dailyPrices[bin.cropId].price;
+    const res = sellFromBin(appState, farm.id, {
+      binId: bin.id,
+      bushels,
+      pricePerBu: price,
+      dateStr: todayStr,
+      note,
+    });
+    if (!res.ok) {
+      showToast(res.error, true);
+      return;
+    }
+    saveState(res.state);
+    closeModal('sellBinModal');
+    renderAll();
+    showToast(`Sold ${fmtBu(res.entry.bushels)} bu from ${bin.name} for ${fmtMoney(res.entry.amount)}!`);
+  });
+
+  // Edit Bin modal
+  document.getElementById('editBinForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const farm = getActiveFarm(appState);
+    const res = updateBinMeta(appState, farm.id, pendingEditBinId, {
+      name: document.getElementById('editBinName').value,
+      capacityBu: document.getElementById('editBinCap').value,
+    });
+    if (!res.ok) {
+      showToast(res.error, true);
+      return;
+    }
+    saveState(res.state);
+    closeModal('editBinModal');
+    renderAll();
+    showToast('Bin updated.');
+  });
+
+  // Equipment Market (MarketBook-style)
+  document.querySelectorAll('[data-equip-view]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      equipView = btn.dataset.equipView;
+      renderEquipmentTab();
+    });
+  });
+
+  document.getElementById('btnBackToMarket').addEventListener('click', () => {
+    equipView = 'browse';
+    renderEquipmentTab();
+  });
+
+  document.getElementById('btnToggleSaleOnly').addEventListener('click', () => {
+    equipOnSaleOnly = !equipOnSaleOnly;
+    renderEquipmentTab();
+  });
+
+  document.getElementById('equipSearch').addEventListener('input', (e) => {
+    equipQuery = e.target.value;
+    renderEquipmentTab();
+  });
+
+  document.getElementById('btnClearEquipSearch').addEventListener('click', () => {
+    equipQuery = '';
+    document.getElementById('equipSearch').value = '';
+    renderEquipmentTab();
+  });
+
+  document.getElementById('equipBrandFilter').addEventListener('change', (e) => {
+    equipBrand = e.target.value;
+    renderEquipmentTab();
+  });
+
+  document.getElementById('equipConditionFilter').addEventListener('change', (e) => {
+    equipCondition = e.target.value;
+    renderEquipmentTab();
+  });
+
+  document.getElementById('equipSort').addEventListener('change', (e) => {
+    equipSort = e.target.value;
+    renderEquipmentTab();
+  });
+
+  document.getElementById('equipCategoryChips').addEventListener('click', (e) => {
+    const chip = e.target.closest('[data-equip-cat]');
+    if (!chip) return;
+    equipCategory = chip.dataset.equipCat;
+    renderEquipmentTab();
+  });
+
+  document.getElementById('equipGrid').addEventListener('click', (e) => {
+    const resetBtn = e.target.closest('#btnResetEquipFilters');
+    if (resetBtn) {
+      equipQuery = '';
+      equipCategory = 'all';
+      equipBrand = 'all';
+      equipCondition = 'all';
+      equipOnSaleOnly = false;
+      equipSort = 'sale-first';
+      document.getElementById('equipSearch').value = '';
+      document.getElementById('equipBrandFilter').value = 'all';
+      document.getElementById('equipConditionFilter').value = 'all';
+      document.getElementById('equipSort').value = 'sale-first';
+      renderEquipmentTab();
+      return;
+    }
+
+    const buyBtn = e.target.closest('[data-buy-listing]');
+    if (buyBtn) {
+      const item = dailyListings.find((l) => l.id === buyBtn.dataset.buyListing);
+      if (!item) return;
+      const farm = getActiveFarm(appState);
+      const res = buyEquipment(appState, farm.id, {
+        listingId: item.id,
+        modelId: item.modelId,
+        title: item.title,
+        brand: item.brand,
+        category: item.category,
+        year: item.year,
+        condition: item.condition,
+        specs: item.specs,
+        price: item.price,
+        dateStr: todayStr,
+      });
+      if (!res.ok) {
+        showToast(res.error, true);
+        return;
+      }
+      saveState(res.state);
+      renderAll();
+      showToast(`Bought ${item.title} for ${fmtMoneyShort(item.price)}!`);
+      return;
+    }
+
+    const sellBtn = e.target.closest('[data-sell-listing]');
+    if (sellBtn) {
+      const item = dailyListings.find((l) => l.id === sellBtn.dataset.sellListing);
+      if (!item) return;
+      const farm = getActiveFarm(appState);
+      const res = sellEquipment(appState, farm.id, {
+        listingId: item.id,
+        modelId: item.modelId,
+        title: item.title,
+        brand: item.brand,
+        category: item.category,
+        year: item.year,
+        condition: item.condition,
+        specs: item.specs,
+        price: item.price,
+        dateStr: todayStr,
+      });
+      if (!res.ok) {
+        showToast(res.error, true);
+        return;
+      }
+      saveState(res.state);
+      renderAll();
+      const extra = res.removedEquipment ? ' (removed from shed)' : '';
+      showToast(`Sold ${item.title} for +${fmtMoneyShort(item.price)}${extra}!`);
+    }
+  });
+
+  document.getElementById('shedGrid').addEventListener('click', (e) => {
+    if (e.target.closest('#btnEmptyShedBrowse')) {
+      equipView = 'browse';
+      renderEquipmentTab();
+      return;
+    }
+
+    const sellOwnedBtn = e.target.closest('[data-sell-owned]');
+    if (!sellOwnedBtn) return;
+    const farm = getActiveFarm(appState);
+    const owned = (farm.equipment || []).find((eq) => eq.id === sellOwnedBtn.dataset.sellOwned);
+    if (!owned) return;
+    const res = sellEquipment(appState, farm.id, {
+      ownedId: owned.id,
+      listingId: owned.listingId,
+      modelId: owned.modelId,
+      title: owned.title,
+      brand: owned.brand,
+      category: owned.category,
+      year: owned.year,
+      condition: owned.condition,
+      specs: owned.specs,
+      price: owned.purchasePrice,
+      dateStr: todayStr,
+    });
+    if (!res.ok) {
+      showToast(res.error, true);
+      return;
+    }
+    saveState(res.state);
+    renderAll();
+    showToast(`Sold ${owned.title} from shed for +${fmtMoneyShort(owned.purchasePrice)}!`);
+  });
+
+  // Bank & Equipment tab
+  document.getElementById('setCashForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const farm = getActiveFarm(appState);
+    const val = document.getElementById('setCashInput').value;
+    const note = document.getElementById('setCashNote').value;
+    const res = setCashBalance(appState, farm.id, val, note);
+    if (!res.ok) {
+      showToast(res.error, true);
+      return;
+    }
+    saveState(res.state);
+    document.getElementById('setCashInput').value = '';
+    renderAll();
+    showToast(`${farm.name} cash set to ${fmtMoney(res.entry.newCash)}.`);
+  });
+
+  document.querySelectorAll('.adj-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      selectedAdjKind = btn.dataset.kind;
+      selectedAdjCategory = CATEGORIES[selectedAdjKind][0];
+      renderBankTab();
+    });
+  });
+
+  document.getElementById('categoryChips').addEventListener('click', (e) => {
+    const chip = e.target.closest('[data-cat]');
+    if (!chip) return;
+    selectedAdjCategory = chip.dataset.cat;
+    renderBankTab();
+  });
+
+  document.getElementById('cashAdjustForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const farm = getActiveFarm(appState);
+    const amount = document.getElementById('adjAmount').value;
+    const note = document.getElementById('adjNote').value;
+    const res = adjustCash(appState, farm.id, amount, selectedAdjKind, selectedAdjCategory, note);
+    if (!res.ok) {
+      showToast(res.error, true);
+      return;
+    }
+    saveState(res.state);
+    document.getElementById('adjAmount').value = '';
+    document.getElementById('adjNote').value = '';
+    renderAll();
+    showToast(
+      selectedAdjKind === 'add'
+        ? `Added ${fmtMoney(res.entry.amount)} to ${farm.name}.`
+        : `Recorded expense of ${fmtMoney(Math.abs(res.entry.amount))}.`
+    );
+  });
+
+  document.getElementById('ledgerFilters').addEventListener('click', (e) => {
+    const chip = e.target.closest('[data-filter]');
+    if (!chip) return;
+    ledgerFilter = chip.dataset.filter;
+    renderBankTab();
+  });
+
+  document.getElementById('ledgerBody').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-undo-entry]');
+    if (!btn) return;
+    const farm = getActiveFarm(appState);
+    const res = deleteLedgerEntry(appState, farm.id, btn.dataset.undoEntry);
+    if (!res.ok) {
+      showToast(res.error, true);
+      return;
+    }
+    saveState(res.state);
+    renderAll();
+    showToast('Entry undone and balances updated.');
+  });
+
+  // Farms modal
+  document.getElementById('farmsList').addEventListener('click', (e) => {
+    const errEl = document.getElementById('farmsModalError');
+    const saveBtn = e.target.closest('[data-save-rename]');
+    if (saveBtn) {
+      const id = saveBtn.dataset.saveRename;
+      const inp = document.querySelector(`[data-rename-input="${CSS.escape(id)}"]`);
+      const res = renameFarm(appState, id, inp?.value || '');
+      if (!res.ok) {
+        errEl.textContent = res.error;
+        errEl.classList.remove('hidden');
+        return;
+      }
+      errEl.classList.add('hidden');
+      saveState(res.state);
+      renderAll();
+      renderFarmsModal();
+      showToast('Farm renamed.');
+      return;
+    }
+
+    const delBtn = e.target.closest('[data-delete-farm]');
+    if (delBtn) {
+      const res = deleteFarm(appState, delBtn.dataset.deleteFarm);
+      if (!res.ok) {
+        errEl.textContent = res.error;
+        errEl.classList.remove('hidden');
+        return;
+      }
+      errEl.classList.add('hidden');
+      saveState(res.state);
+      renderAll();
+      renderFarmsModal();
+      showToast('Farm removed.');
+    }
+  });
+
+  document.getElementById('addFarmForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const errEl = document.getElementById('farmsModalError');
+    const name = document.getElementById('newFarmName').value;
+    const cash = Number(document.getElementById('newFarmCash').value) || 0;
+    const bins = Number(document.getElementById('newFarmBins').value) || 4;
+    const res = addFarm(appState, name, cash, bins);
+    if (!res.ok) {
+      errEl.textContent = res.error;
+      errEl.classList.remove('hidden');
+      return;
+    }
+    errEl.classList.add('hidden');
+    saveState(res.state);
+    document.getElementById('newFarmName').value = '';
+    document.getElementById('newFarmCash').value = '0';
+    renderAll();
+    renderFarmsModal();
+    showToast(`Added ${res.farm.name}!`);
+  });
+
+  // Passcode Lock / Unlock
+  document.getElementById('passcodeForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const val = document.getElementById('passcodeInput').value.trim();
+    if (!val) {
+      showToast('Enter a passcode first.', true);
+      return;
+    }
+    const digest = await hashPasscode(val);
+    const next = { ...appState, passcodeHash: digest };
+    saveState(next);
+    try {
+      sessionStorage.setItem(SESSION_UNLOCK_KEY, digest);
+    } catch {
+      // Ignore
+    }
+    document.getElementById('passcodeInput').value = '';
+    checkLockState();
+    showToast('Private passcode saved.');
+  });
+
+  document.getElementById('btnLockNow').addEventListener('click', () => {
+    try {
+      sessionStorage.removeItem(SESSION_UNLOCK_KEY);
+    } catch {
+      // Ignore
+    }
+    closeModal('shareModal');
+    checkLockState();
+  });
+
+  document.getElementById('btnRemovePasscode').addEventListener('click', () => {
+    const next = { ...appState, passcodeHash: null };
+    saveState(next);
+    try {
+      sessionStorage.removeItem(SESSION_UNLOCK_KEY);
+    } catch {
+      // Ignore
+    }
+    checkLockState();
+    showToast('Passcode removed.');
+  });
+
+  document.getElementById('unlockForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const val = document.getElementById('unlockInput').value;
+    const digest = await hashPasscode(val);
+    const errEl = document.getElementById('unlockError');
+    if (digest === appState.passcodeHash) {
+      try {
+        sessionStorage.setItem(SESSION_UNLOCK_KEY, digest);
+      } catch {
+        // Ignore
+      }
+      errEl.classList.add('hidden');
+      document.getElementById('unlockInput').value = '';
+      checkLockState();
+      showToast('Unlocked!');
+    } else {
+      errEl.textContent = 'Wrong passcode. Try again.';
+      errEl.classList.remove('hidden');
+    }
+  });
+
+  // Share Link & Backup JSON
+  document.getElementById('btnGenShareLink').addEventListener('click', async () => {
+    const encoded = await encodeSharePayload(appState);
+    const baseUrl = window.location.href.split('#')[0];
+    const url = `${baseUrl}#share=${encoded}`;
+    const box = document.getElementById('shareLinkBox');
+    box.value = url;
+    box.classList.remove('hidden');
+    document.getElementById('shareLinkHint').classList.toggle('hidden', window.location.protocol !== 'file:');
+
+    try {
+      await navigator.clipboard.writeText(url);
+      showToast('Compact sync link copied to clipboard!');
+    } catch {
+      box.select();
+      showToast('Compact sync link generated — copy it from the box.');
+    }
+  });
+
+  document.getElementById('btnExportJson').addEventListener('click', () => {
+    const blob = new Blob([JSON.stringify(appState, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `floor-farm-backup-${todayStr}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast('Backup JSON downloaded.');
+  });
+
+  document.getElementById('importJsonInput').addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const parsed = normalizeState(JSON.parse(text));
+      saveState(parsed);
+      renderAll();
+      closeModal('shareModal');
+      showToast(`Imported ${parsed.farms.length} farm(s)!`);
+    } catch {
+      showToast('Invalid backup JSON file.', true);
+    } finally {
+      e.target.value = '';
+    }
+  });
+
+  // Incoming shared snapshot banner actions
+  document.getElementById('btnDismissShared').addEventListener('click', () => {
+    pendingSharedState = null;
+    document.getElementById('shareImportBanner').classList.add('hidden');
+    history.replaceState(null, '', window.location.pathname + window.location.search);
+  });
+
+  document.getElementById('btnImportSharedReplace').addEventListener('click', () => {
+    if (!pendingSharedState) return;
+    const merged = { ...pendingSharedState, passcodeHash: appState.passcodeHash };
+    saveState(merged);
+    pendingSharedState = null;
+    document.getElementById('shareImportBanner').classList.add('hidden');
+    history.replaceState(null, '', window.location.pathname + window.location.search);
+    renderAll();
+    showToast('Loaded shared farm snapshot!');
+  });
+
+  document.getElementById('btnImportSharedMerge').addEventListener('click', () => {
+    if (!pendingSharedState) return;
+    const next = JSON.parse(JSON.stringify(appState));
+    for (const sf of pendingSharedState.farms) {
+      const idx = next.farms.findIndex((f) => f.id === sf.id);
+      if (idx >= 0) next.farms[idx] = sf;
+      else next.farms.push(sf);
+    }
+    saveState(normalizeState(next));
+    pendingSharedState = null;
+    document.getElementById('shareImportBanner').classList.add('hidden');
+    history.replaceState(null, '', window.location.pathname + window.location.search);
+    renderAll();
+    showToast('Merged shared farms into your tracker!');
+  });
+}
+
+function init() {
+  checkIncomingShareHash();
+  wireEvents();
+  renderAll();
+  updateCountdown();
+  setInterval(updateCountdown, 1000);
+}
+
+init();
+
+})();
+</script>
+</body>
+</html>

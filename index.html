@@ -1,0 +1,594 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>1/64 Floor Farm Tracker</title>
+  <meta name="robots" content="noindex, nofollow" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Private Passcode Lock Screen -->
+  <div id="lockScreen" class="lock-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="lockTitle">
+    <div class="lock-card">
+      <div class="lock-badge">Private Farm Book</div>
+      <h1 id="lockTitle">1/64 Floor Farm Tracker</h1>
+      <p class="muted">Enter your shared family passcode to unlock your farms and grain market.</p>
+      <form id="unlockForm" class="stack-sm">
+        <input id="unlockInput" type="password" autocomplete="current-password" placeholder="Enter passcode" required />
+        <button type="submit" class="btn btn-primary btn-lg">Unlock</button>
+      </form>
+      <p id="unlockError" class="error-text hidden"></p>
+    </div>
+  </div>
+
+  <!-- Shared Snapshot Import Banner -->
+  <div id="shareImportBanner" class="share-banner hidden">
+    <div class="share-banner-inner">
+      <span id="shareImportText">A shared farm snapshot link was opened.</span>
+      <div class="btn-row">
+        <button id="btnImportSharedMerge" class="btn btn-primary btn-sm" type="button">Add / Update Farms</button>
+        <button id="btnImportSharedReplace" class="btn btn-secondary btn-sm" type="button">Replace All</button>
+        <button id="btnDismissShared" class="btn btn-ghost btn-sm" type="button">Dismiss</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="topbar-brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 2L4 7v15h16V7l-8-5z" />
+            <path d="M4 11h16" />
+            <path d="M4 15h16" />
+            <path d="M9 22v-4h6v4" />
+          </svg>
+        </div>
+        <div>
+          <div class="brand-title">1/64 Floor Farm Tracker</div>
+          <div class="brand-sub">
+            <span id="marketDateLabel">Today</span>
+            <span class="dot-sep">•</span>
+            <span id="marketCountdown">New prices in --:--:--</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="topbar-controls">
+        <div class="farm-picker-wrap">
+          <label class="sr-only" for="farmSelect">Select farm</label>
+          <select id="farmSelect" class="farm-select" title="Switch active farm"></select>
+          <button id="btnManageFarms" class="btn btn-secondary btn-sm" type="button" title="Add, rename, or remove farms">Farms</button>
+        </div>
+
+        <button id="cashPill" class="cash-pill" type="button" title="Click to set starting cash or log equipment">
+          <span class="cash-pill-label">Cash Balance</span>
+          <span id="headerCashValue" class="cash-pill-value">$0.00</span>
+        </button>
+
+        <button id="btnOpenShare" class="btn btn-secondary btn-sm" type="button">
+          <span id="lockStatusDot" class="status-dot"></span>
+          Private &amp; Share
+        </button>
+      </div>
+    </header>
+
+    <!-- Navigation Tabs -->
+    <nav class="tabs" role="tablist" aria-label="Main sections">
+      <button class="tab active" data-tab="elevator" role="tab" aria-selected="true" type="button">
+        Elevator &amp; Dispatch
+      </button>
+      <button class="tab" data-tab="bins" role="tab" aria-selected="false" type="button">
+        Home Grain Bins
+        <span id="tabBinBadge" class="tab-badge">4</span>
+      </button>
+      <button class="tab" data-tab="equipment" role="tab" aria-selected="false" type="button">
+        Equipment Market
+        <span id="tabEquipBadge" class="tab-badge">0</span>
+      </button>
+      <button class="tab" data-tab="bank" role="tab" aria-selected="false" type="button">
+        Bank &amp; Equipment
+      </button>
+    </nav>
+
+    <main class="main-content">
+      <!-- TAB 1: ELEVATOR & DISPATCH -->
+      <section id="tab-elevator" class="tab-panel active" role="tabpanel">
+        <div class="section-head">
+          <div>
+            <h2>Today's Grain Elevator Bids</h2>
+            <p class="muted">Real Prairie average prices × 3, shifting automatically every calendar day.</p>
+          </div>
+          <div class="market-note-chip">Both brothers see the exact same daily prices</div>
+        </div>
+
+        <div id="cropBoardGrid" class="crop-grid"></div>
+
+        <div class="dispatch-layout">
+          <!-- Log a Truckload Card -->
+          <section class="card dispatch-card">
+            <div class="card-head">
+              <h3>Log a Truckload</h3>
+              <span class="muted small">Default truck: 1,100 bu</span>
+            </div>
+
+            <form id="loadForm" class="stack-md">
+              <div>
+                <label class="field-label">1. Select Crop</label>
+                <div id="cropSelectPills" class="pill-grid"></div>
+              </div>
+
+              <div class="row-split">
+                <div>
+                  <label class="field-label" for="loadBushels">2. Bushels in Truck</label>
+                  <input id="loadBushels" type="number" min="1" step="1" value="1100" required />
+                  <div class="quick-chips">
+                    <button type="button" class="chip" data-bu="550">550</button>
+                    <button type="button" class="chip" data-bu="850">850</button>
+                    <button type="button" class="chip active" data-bu="1100">1,100</button>
+                    <button type="button" class="chip" data-bu="1500">1,500</button>
+                  </div>
+                </div>
+
+                <div>
+                  <label class="field-label">3. Destination</label>
+                  <div class="dest-toggle">
+                    <button type="button" class="dest-btn active" data-dest="elevator">
+                      Grain Elevator
+                      <span>Get Paid Today</span>
+                    </button>
+                    <button type="button" class="dest-btn" data-dest="bin">
+                      Home Grain Bin
+                      <span>Store ($0 Paid)</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div id="binPickerGroup" class="hidden">
+                <label class="field-label" for="loadBinSelect">Choose Home Bin</label>
+                <select id="loadBinSelect"></select>
+                <p id="binMixWarning" class="warn-box hidden"></p>
+                <label id="binMixConfirmWrap" class="checkbox-row hidden">
+                  <input id="binMixConfirm" type="checkbox" />
+                  <span>Yes, mix into this bin anyway</span>
+                </label>
+              </div>
+
+              <div>
+                <label class="field-label" for="loadNote">Optional Note (field, truck, etc.)</label>
+                <input id="loadNote" type="text" placeholder="e.g. North quarter field, Kenworth semi" />
+              </div>
+
+              <div id="loadPreview" class="preview-box">
+                <div>
+                  <div id="loadPreviewTitle" class="preview-title">Payout to My Farm</div>
+                  <div id="loadPreviewSub" class="muted small">1,100 bu Soybeans @ $39.00/bu</div>
+                </div>
+                <div id="loadPreviewAmount" class="preview-amount">+$42,900.00</div>
+              </div>
+
+              <button id="btnRecordLoad" type="submit" class="btn btn-primary btn-lg">
+                Deliver Load to Elevator
+              </button>
+            </form>
+          </section>
+
+          <!-- Haul Summary Card -->
+          <aside class="stack-md">
+            <section class="card">
+              <div class="card-head">
+                <h3 id="summaryFarmTitle">Farm Haul Summary</h3>
+              </div>
+              <div class="kpi-grid">
+                <div class="kpi">
+                  <div class="kpi-label">Loads to Elevator</div>
+                  <div id="kpiElevLoads" class="kpi-value">0</div>
+                  <div id="kpiElevBu" class="kpi-sub">0 bu sold</div>
+                </div>
+                <div class="kpi">
+                  <div class="kpi-label">Loads to Home Bins</div>
+                  <div id="kpiBinLoads" class="kpi-value">0</div>
+                  <div id="kpiBinBu" class="kpi-sub">0 bu hauled home</div>
+                </div>
+                <div class="kpi">
+                  <div class="kpi-label">Total Grain Revenue</div>
+                  <div id="kpiRevenue" class="kpi-value">$0</div>
+                  <div id="kpiTotalLoads" class="kpi-sub">0 total loads</div>
+                </div>
+                <div class="kpi">
+                  <div class="kpi-label">Stored Grain Value</div>
+                  <div id="kpiStoredValue" class="kpi-value">$0</div>
+                  <div id="kpiStoredBu" class="kpi-sub">0 bu in bins now</div>
+                </div>
+              </div>
+            </section>
+
+            <section class="card">
+              <div class="card-head">
+                <h3>Loads by Crop</h3>
+              </div>
+              <div class="table-wrap">
+                <table class="data-table compact">
+                  <thead>
+                    <tr>
+                      <th>Crop</th>
+                      <th class="num">Elevator</th>
+                      <th class="num">To Bins</th>
+                      <th class="num">In Bins</th>
+                    </tr>
+                  </thead>
+                  <tbody id="cropBreakdownBody"></tbody>
+                </table>
+              </div>
+            </section>
+          </aside>
+        </div>
+      </section>
+
+      <!-- TAB 2: HOME GRAIN BINS -->
+      <section id="tab-bins" class="tab-panel" role="tabpanel">
+        <div class="card bin-toolbar">
+          <div>
+            <h2>Home Grain Bins</h2>
+            <p class="muted">Track loads hauled home (no payout until you haul them to the elevator).</p>
+          </div>
+
+          <div class="bin-count-control">
+            <label for="binCountInput" class="field-label inline">Bins at home:</label>
+            <div class="stepper">
+              <button id="btnBinMinus" class="btn btn-secondary btn-sm" type="button" aria-label="Decrease bins">−</button>
+              <input id="binCountInput" type="number" min="1" max="30" value="4" />
+              <button id="btnBinPlus" class="btn btn-secondary btn-sm" type="button" aria-label="Increase bins">+</button>
+            </div>
+            <button id="btnApplyBinCount" class="btn btn-primary btn-sm" type="button">Apply</button>
+          </div>
+        </div>
+
+        <div class="bin-summary-strip">
+          <div class="strip-item">
+            <span class="muted">Stored Bushels</span>
+            <strong id="binsTotalBushels">0 bu</strong>
+          </div>
+          <div class="strip-item">
+            <span class="muted">Stored Loads</span>
+            <strong id="binsTotalLoads">0 loads</strong>
+          </div>
+          <div class="strip-item">
+            <span class="muted">Value at Today's Prices</span>
+            <strong id="binsTotalValue" class="accent-green">$0.00</strong>
+          </div>
+        </div>
+
+        <p id="binToolbarError" class="error-text hidden"></p>
+
+        <div id="binsGrid" class="bins-grid"></div>
+      </section>
+
+      <!-- TAB 3: EQUIPMENT MARKET (MarketBook-style) -->
+      <section id="tab-equipment" class="tab-panel" role="tabpanel">
+        <div class="card market-header-card">
+          <div>
+            <h2>Equipment Market</h2>
+            <p class="muted">Browse &amp; search MarketBook-style listings — click Buy or Sell to update your account instantly.</p>
+          </div>
+          <div class="market-subtabs" role="tablist" aria-label="Equipment views">
+            <button type="button" class="subtab active" data-equip-view="browse">
+              Browse MarketBook
+              <span id="equipBrowseCount" class="tab-badge">0</span>
+            </button>
+            <button type="button" class="subtab" data-equip-view="shed">
+              My Equipment Shed
+              <span id="equipShedCount" class="tab-badge">0</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Browse View -->
+        <div id="equipBrowseView">
+          <div class="daily-sales-banner">
+            <div class="daily-sales-info">
+              <div class="daily-sales-title" id="dailySalesTitle">Today's Daily Equipment Sales</div>
+              <div class="muted small" id="dailySalesSub">10 different vehicles are discounted 15%–35% every day — rotates automatically at midnight.</div>
+            </div>
+            <button id="btnToggleSaleOnly" type="button" class="btn btn-sale btn-sm">
+              Show Only Today's Sales (10)
+            </button>
+          </div>
+
+          <div class="card equip-toolbar">
+            <div class="equip-search-row">
+              <div class="search-input-wrap">
+                <input id="equipSearch" type="text" placeholder="Search 8230, JD 8520T, S690, Gleaner, Fendt 1042, Challenger, Brent..." autocomplete="off" />
+                <button id="btnClearEquipSearch" type="button" class="btn btn-ghost btn-sm hidden" aria-label="Clear search">Clear</button>
+              </div>
+              <select id="equipBrandFilter" aria-label="Filter by brand"></select>
+              <select id="equipConditionFilter" aria-label="Filter by condition">
+                <option value="all">All Conditions</option>
+                <option value="New">New</option>
+                <option value="Used - Excellent">Used - Excellent</option>
+                <option value="Used - Good">Used - Good</option>
+                <option value="Used - Fair">Used - Fair</option>
+              </select>
+              <select id="equipSort" aria-label="Sort listings">
+                <option value="sale-first">Sort: On Sale First</option>
+                <option value="featured">Sort: Featured</option>
+                <option value="price-asc">Price: Low → High</option>
+                <option value="price-desc">Price: High → Low</option>
+                <option value="year-desc">Year: Newest</option>
+                <option value="year-asc">Year: Oldest</option>
+              </select>
+            </div>
+
+            <div class="equip-cat-row">
+              <div id="equipCategoryChips" class="filter-pills"></div>
+              <span id="equipResultCount" class="muted small equip-result-count"></span>
+            </div>
+          </div>
+
+          <div id="equipGrid" class="equip-grid"></div>
+        </div>
+
+        <!-- My Equipment Shed View -->
+        <div id="equipShedView" class="hidden">
+          <div class="bin-summary-strip">
+            <div class="strip-item">
+              <span class="muted">Owned Units</span>
+              <strong id="shedTotalUnits">0 units</strong>
+            </div>
+            <div class="strip-item">
+              <span class="muted">Total Fleet Value</span>
+              <strong id="shedTotalValue" class="accent-green">$0</strong>
+            </div>
+            <div class="strip-item">
+              <span class="muted">Need more gear?</span>
+              <button type="button" class="btn btn-primary btn-sm" id="btnBackToMarket">Browse Listings</button>
+            </div>
+          </div>
+          <div id="shedGrid" class="equip-grid"></div>
+        </div>
+      </section>
+
+      <!-- TAB 4: BANK & EQUIPMENT -->
+      <section id="tab-bank" class="tab-panel" role="tabpanel">
+        <div class="bank-top-grid">
+          <!-- Set Starting / Current Cash -->
+          <section class="card">
+            <div class="card-head">
+              <h3>Starting / Current Cash</h3>
+              <span id="bankBalanceBadge" class="badge badge-green">$0.00</span>
+            </div>
+            <p class="muted small">Choose the money you already have in your farm account.</p>
+            <form id="setCashForm" class="stack-sm">
+              <div>
+                <label class="field-label" for="setCashInput">Set Account Balance ($)</label>
+                <input id="setCashInput" type="number" step="0.01" placeholder="e.g. 250000" required />
+              </div>
+              <div>
+                <label class="field-label" for="setCashNote">Note (optional)</label>
+                <input id="setCashNote" type="text" placeholder="Starting cash" value="Starting / adjusted balance" />
+              </div>
+              <button type="submit" class="btn btn-secondary">Set Cash Balance</button>
+            </form>
+          </section>
+
+          <!-- Add / Subtract Equipment Money -->
+          <section class="card">
+            <div class="card-head">
+              <h3>Buy / Sell Equipment &amp; Adjust Money</h3>
+            </div>
+            <form id="cashAdjustForm" class="stack-sm">
+              <div class="dest-toggle">
+                <button type="button" class="adj-btn active spend" data-kind="spend">
+                  − Spend Money
+                  <span>Buy equipment, land, fuel</span>
+                </button>
+                <button type="button" class="adj-btn add" data-kind="add">
+                  + Add Money
+                  <span>Sell equipment, custom work</span>
+                </button>
+              </div>
+
+              <div>
+                <label class="field-label">Category</label>
+                <div id="categoryChips" class="quick-chips"></div>
+              </div>
+
+              <div class="row-split">
+                <div>
+                  <label class="field-label" for="adjAmount">Amount ($)</label>
+                  <input id="adjAmount" type="number" min="0.01" step="0.01" placeholder="e.g. 45000" required />
+                </div>
+                <div>
+                  <label class="field-label" for="adjNote">Description</label>
+                  <input id="adjNote" type="text" placeholder="e.g. 1/64 John Deere 9RX" />
+                </div>
+              </div>
+
+              <button id="btnAdjSubmit" type="submit" class="btn btn-danger">− Record Expense</button>
+            </form>
+          </section>
+        </div>
+
+        <!-- Full Ledger -->
+        <section class="card">
+          <div class="card-head ledger-head">
+            <h3>History &amp; Ledger</h3>
+            <div class="filter-pills" id="ledgerFilters">
+              <button type="button" class="chip active" data-filter="all">All</button>
+              <button type="button" class="chip" data-filter="elevator">Elevator Sales</button>
+              <button type="button" class="chip" data-filter="bins">Home Bins</button>
+              <button type="button" class="chip" data-filter="money">Equipment &amp; Cash</button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Type</th>
+                  <th>Details</th>
+                  <th class="num">Amount</th>
+                  <th class="num">Undo</th>
+                </tr>
+              </thead>
+              <tbody id="ledgerBody"></tbody>
+            </table>
+          </div>
+        </section>
+      </section>
+    </main>
+  </div>
+
+  <!-- MODAL: Manage Farms -->
+  <div id="farmsModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="farmsModalTitle">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="farmsModalTitle">Manage Farms</h3>
+        <button class="btn btn-ghost btn-sm" data-close-modal="farmsModal" type="button">Close</button>
+      </div>
+      <div id="farmsList" class="stack-sm"></div>
+      <hr class="divider" />
+      <form id="addFarmForm" class="stack-sm">
+        <h4>Add a New Farm</h4>
+        <div class="row-split">
+          <div>
+            <label class="field-label" for="newFarmName">Farm Name</label>
+            <input id="newFarmName" type="text" placeholder="e.g. Cousin's Farm" required />
+          </div>
+          <div>
+            <label class="field-label" for="newFarmCash">Starting Cash ($)</label>
+            <input id="newFarmCash" type="number" step="0.01" value="0" />
+          </div>
+        </div>
+        <div class="row-split">
+          <div>
+            <label class="field-label" for="newFarmBins">Home Bins</label>
+            <input id="newFarmBins" type="number" min="1" max="30" value="4" />
+          </div>
+          <div class="align-end">
+            <button type="submit" class="btn btn-primary full-width">+ Add Farm</button>
+          </div>
+        </div>
+      </form>
+      <p id="farmsModalError" class="error-text hidden"></p>
+    </div>
+  </div>
+
+  <!-- MODAL: Sell Load from Bin -->
+  <div id="sellBinModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="sellBinTitle">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="sellBinTitle">Haul Load from Bin to Elevator</h3>
+        <button class="btn btn-ghost btn-sm" data-close-modal="sellBinModal" type="button">Close</button>
+      </div>
+      <form id="sellBinForm" class="stack-sm">
+        <p id="sellBinInfo" class="muted"></p>
+        <div>
+          <label class="field-label" for="sellBinBushels">Bushels to Haul Out</label>
+          <input id="sellBinBushels" type="number" min="1" step="1" required />
+          <div class="quick-chips">
+            <button type="button" class="chip" id="sellBinQuickLoad">1,100 bu</button>
+            <button type="button" class="chip" id="sellBinQuickAll">All in Bin</button>
+          </div>
+        </div>
+        <div>
+          <label class="field-label" for="sellBinNote">Note (optional)</label>
+          <input id="sellBinNote" type="text" placeholder="e.g. Hauling out at high price" />
+        </div>
+        <div class="preview-box">
+          <div>
+            <div class="preview-title">Today's Elevator Payout</div>
+            <div id="sellBinPreviewSub" class="muted small"></div>
+          </div>
+          <div id="sellBinPreviewAmount" class="preview-amount">+$0.00</div>
+        </div>
+        <button type="submit" class="btn btn-primary btn-lg">Sell at Today's Price</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: Edit Bin Details -->
+  <div id="editBinModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="editBinTitle">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="editBinTitle">Edit Bin</h3>
+        <button class="btn btn-ghost btn-sm" data-close-modal="editBinModal" type="button">Close</button>
+      </div>
+      <form id="editBinForm" class="stack-sm">
+        <div>
+          <label class="field-label" for="editBinName">Bin Label</label>
+          <input id="editBinName" type="text" required />
+        </div>
+        <div>
+          <label class="field-label" for="editBinCap">Bin Capacity (bushels)</label>
+          <input id="editBinCap" type="number" min="100" step="100" required />
+        </div>
+        <button type="submit" class="btn btn-primary">Save Bin</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: Private & Share -->
+  <div id="shareModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="shareModalTitle">
+    <div class="modal-card modal-wide">
+      <div class="modal-head">
+        <h3 id="shareModalTitle">Private Access &amp; Share with Your Brother</h3>
+        <button class="btn btn-ghost btn-sm" data-close-modal="shareModal" type="button">Close</button>
+      </div>
+
+      <div class="stack-md">
+        <!-- Short Share Link -->
+        <div class="subcard">
+          <h4>1. Share Short Link with Your Brother</h4>
+          <p class="muted small">Send this short link — you both automatically see the exact same daily grain prices and daily equipment sales, while each device keeps its own private save.</p>
+          <div class="row-inline">
+            <input id="shortLinkBox" type="text" class="short-link-input" readonly aria-label="Short link to share" />
+            <button id="btnCopyShortLink" class="btn btn-primary btn-sm" type="button">Copy Short Link</button>
+          </div>
+        </div>
+
+        <!-- Private Passcode -->
+        <div class="subcard">
+          <div class="card-head">
+            <h4>2. Private Family Passcode</h4>
+            <span id="passcodeBadge" class="badge">Unlocked</span>
+          </div>
+          <p class="muted small">Protect this tracker so only you and your brother can open it on a shared device or link.</p>
+          <form id="passcodeForm" class="row-inline">
+            <input id="passcodeInput" type="password" placeholder="New passcode (e.g. 4-digit PIN or word)" />
+            <button type="submit" class="btn btn-primary btn-sm">Save Passcode</button>
+          </form>
+          <div class="btn-row mt-sm">
+            <button id="btnLockNow" class="btn btn-secondary btn-sm hidden" type="button">Lock Now</button>
+            <button id="btnRemovePasscode" class="btn btn-ghost btn-sm hidden" type="button">Remove Passcode</button>
+          </div>
+        </div>
+
+        <!-- Export / Import Backup & Optional Compact Sync -->
+        <div class="subcard">
+          <h4>3. Backup / Copy Your Save to Another Device</h4>
+          <p class="muted small">Export a backup file to save your progress or transfer your exact farms, cash, bins, and shed to your brother's computer.</p>
+          <div class="btn-row">
+            <button id="btnExportJson" class="btn btn-secondary btn-sm" type="button">Export Backup JSON</button>
+            <label class="btn btn-secondary btn-sm file-btn">
+              Import Backup JSON
+              <input id="importJsonInput" type="file" accept=".json,application/json" hidden />
+            </label>
+            <button id="btnGenShareLink" class="btn btn-ghost btn-sm" type="button">Copy Compact Sync Code</button>
+          </div>
+          <textarea id="shareLinkBox" class="share-textarea hidden" readonly rows="3"></textarea>
+          <p id="shareLinkHint" class="muted small hidden">If you opened this as a local file, send the backup JSON file above or open the published short link.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

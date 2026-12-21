@@ -1,0 +1,417 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import {
+  CROPS,
+  CROP_MAP,
+  addDays,
+  getDailyPrices,
+  getPriceHistory,
+  msUntilNextDay,
+} from './market.js';
+
+import {
+  EQUIPMENT_CATEGORIES,
+  EQUIPMENT_MODELS,
+  DAILY_SALE_COUNT,
+  getDailyEquipmentListings,
+  searchEquipmentListings,
+} from './equipment.js';
+
+import {
+  createDefaultState,
+  normalizeState,
+  addFarm,
+  selectFarm,
+  renameFarm,
+  deleteFarm,
+  setCashBalance,
+  adjustCash,
+  buyEquipment,
+  sellEquipment,
+  setBinCount,
+  logElevatorLoad,
+  logHomeBinLoad,
+  sellFromBin,
+  deleteLedgerEntry,
+  getFarmStats,
+  hashPasscode,
+} from './store.js';
+
+test('all 6 crops have exact realAvg * 3 base prices anchored to Soybeans = $39', () => {
+  assert.equal(CROPS.length, 6);
+  const expected = {
+    soybeans: [13.0, 39.0],
+    corn: [5.5, 16.5],
+    wheat: [7.5, 22.5],
+    canola: [15.5, 46.5],
+    oats: [4.5, 13.5],
+    flax: [17.0, 51.0],
+  };
+
+  for (const [id, [avg, base]] of Object.entries(expected)) {
+    const crop = CROP_MAP[id];
+    assert.ok(crop, `missing crop ${id}`);
+    assert.equal(crop.realAvg, avg);
+    assert.equal(crop.basePrice, base);
+    assert.equal(Number((crop.realAvg * 3).toFixed(2)), crop.basePrice);
+  }
+});
+
+test('daily prices are deterministic, stay within bounds, and actually change every single day', () => {
+  const start = '2026-12-01';
+  const day1A = getDailyPrices(start);
+  const day1B = getDailyPrices(start);
+  assert.deepEqual(day1A, day1B);
+
+  const uniqueByCrop = Object.fromEntries(CROPS.map((c) => [c.id, new Set()]));
+  let prev = getDailyPrices(addDays(start, -1));
+
+  for (let i = 0; i < 30; i++) {
+    const dateStr = addDays(start, i);
+    const today = getDailyPrices(dateStr);
+
+    for (const crop of CROPS) {
+      const p = today[crop.id].price;
+      const min = crop.basePrice * 0.68 - 0.01;
+      const max = crop.basePrice * 1.36 + 0.01;
+      assert.ok(p >= min && p <= max, `${crop.id} out of bounds on ${dateStr}: ${p}`);
+      assert.notEqual(
+        p,
+        prev[crop.id].price,
+        `${crop.id} stayed flat on consecutive day ${dateStr}: ${p}`
+      );
+      assert.equal(today[crop.id].prevPrice, prev[crop.id].price);
+      assert.equal(
+        today[crop.id].delta,
+        Number((today[crop.id].price - prev[crop.id].price).toFixed(2))
+      );
+      uniqueByCrop[crop.id].add(p);
+    }
+
+    prev = today;
+  }
+
+  for (const crop of CROPS) {
+    assert.ok(
+      uniqueByCrop[crop.id].size >= 10,
+      `${crop.id} had too little spread across 30 days: ${uniqueByCrop[crop.id].size}`
+    );
+  }
+});
+
+test('getPriceHistory matches getDailyPrices for every day in the 14-day window', () => {
+  const target = '2026-12-21';
+  const history = getPriceHistory(target, 14);
+  for (const crop of CROPS) {
+    const points = history[crop.id];
+    assert.equal(points.length, 14);
+    assert.equal(points[13].dateStr, target);
+    for (const pt of points) {
+      const d = getDailyPrices(pt.dateStr);
+      assert.equal(pt.price, d[crop.id].price);
+    }
+  }
+});
+
+test('msUntilNextDay returns positive ms <= 24 hours', () => {
+  const ms = msUntilNextDay(new Date(2026, 11, 21, 15, 30, 0));
+  assert.ok(ms > 0 && ms <= 86400000 + 100);
+});
+
+test('farm switching, starting cash, equipment +/-, elevator & home bins flow', () => {
+  let state = createDefaultState();
+  assert.equal(state.farms.length, 2);
+  assert.equal(state.activeFarmId, 'farm-1');
+
+  let res = setCashBalance(state, 'farm-1', 250000, 'Starting cash');
+  assert.equal(res.ok, true);
+  state = res.state;
+  assert.equal(state.farms[0].cash, 250000);
+
+  // Spend & add equipment money
+  res = adjustCash(state, 'farm-1', 45000, 'spend', 'Buy Equipment', '1/64 Peterbilt Semi');
+  assert.equal(res.ok, true);
+  state = res.state;
+  assert.equal(state.farms[0].cash, 205000);
+
+  res = adjustCash(state, 'farm-1', 12000, 'add', 'Sell Equipment', 'Old auger');
+  assert.equal(res.ok, true);
+  state = res.state;
+  assert.equal(state.farms[0].cash, 217000);
+
+  // Deliver 1100 bu Soybeans to elevator at $40.00/bu -> +$44,000
+  res = logElevatorLoad(state, 'farm-1', {
+    cropId: 'soybeans',
+    bushels: 1100,
+    pricePerBu: 40,
+    dateStr: '2026-12-21',
+    note: 'North field',
+  });
+  assert.equal(res.ok, true);
+  state = res.state;
+  assert.equal(state.farms[0].cash, 261000);
+  const elevEntryId = res.entry.id;
+
+  // Haul 1100 bu Corn home to Bin 1 -> $0 cash change!
+  res = logHomeBinLoad(state, 'farm-1', {
+    cropId: 'corn',
+    bushels: 1100,
+    binId: 'bin-1',
+    dateStr: '2026-12-21',
+    note: 'Home yard',
+  });
+  assert.equal(res.ok, true);
+  state = res.state;
+  assert.equal(state.farms[0].cash, 261000);
+  assert.equal(state.farms[0].bins[0].bushels, 1100);
+  assert.equal(state.farms[0].bins[0].loads, 1);
+  assert.equal(state.farms[0].bins[0].cropId, 'corn');
+
+  // Mixing different crop without allowMix warns cleanly
+  res = logHomeBinLoad(state, 'farm-1', {
+    cropId: 'wheat',
+    bushels: 1100,
+    binId: 'bin-1',
+    dateStr: '2026-12-21',
+  });
+  assert.equal(res.ok, false);
+  assert.equal(res.conflictCrop, 'corn');
+
+  // Resize bins up to 6
+  res = setBinCount(state, 'farm-1', 6);
+  assert.equal(res.ok, true);
+  state = res.state;
+  assert.equal(state.farms[0].bins.length, 6);
+
+  // Move Corn to bin-6 then ensure shrinking below 6 is safely blocked
+  res = logHomeBinLoad(state, 'farm-1', {
+    cropId: 'wheat',
+    bushels: 1100,
+    binId: 'bin-6',
+    dateStr: '2026-12-21',
+  });
+  assert.equal(res.ok, true);
+  state = res.state;
+
+  const blockedShrink = setBinCount(state, 'farm-1', 4);
+  assert.equal(blockedShrink.ok, false);
+  assert.match(blockedShrink.error, /Bin 6/);
+
+  // Sell 1100 bu Corn from Bin 1 at $18.00/bu -> +$19,800
+  res = sellFromBin(state, 'farm-1', {
+    binId: 'bin-1',
+    bushels: 1100,
+    pricePerBu: 18,
+    dateStr: '2026-12-21',
+  });
+  assert.equal(res.ok, true);
+  state = res.state;
+  const sellEntryId = res.entry.id;
+  assert.equal(state.farms[0].cash, 280800);
+  assert.equal(state.farms[0].bins[0].bushels, 0);
+  assert.equal(state.farms[0].bins[0].cropId, null);
+
+  // Stats check
+  const stats = getFarmStats(state.farms[0], { wheat: { price: 20 } });
+  assert.equal(stats.elevatorLoads, 2);
+  assert.equal(stats.binLoadsHauled, 2);
+  assert.equal(stats.binBushelsCurrent, 1100);
+  assert.equal(stats.storedValue, 22000);
+
+  // Undo bin sell -> restores bin and subtracts cash
+  res = deleteLedgerEntry(state, 'farm-1', sellEntryId);
+  assert.equal(res.ok, true);
+  state = res.state;
+  assert.equal(state.farms[0].cash, 261000);
+  assert.equal(state.farms[0].bins[0].bushels, 1100);
+  assert.equal(state.farms[0].bins[0].cropId, 'corn');
+
+  // Undo elevator sale -> subtracts cash
+  res = deleteLedgerEntry(state, 'farm-1', elevEntryId);
+  assert.equal(res.ok, true);
+  state = res.state;
+  assert.equal(state.farms[0].cash, 217000);
+
+  // Farm management
+  res = addFarm(state, 'Dad Farm', 50000, 3);
+  assert.equal(res.ok, true);
+  state = res.state;
+  assert.equal(state.farms.length, 3);
+  res = renameFarm(state, state.activeFarmId, 'Third Farm');
+  assert.equal(res.ok, true);
+  state = res.state;
+  res = selectFarm(state, 'farm-2');
+  assert.equal(res.ok, true);
+  state = res.state;
+  assert.equal(state.activeFarmId, 'farm-2');
+  res = deleteFarm(state, state.farms[2].id);
+  assert.equal(res.ok, true);
+  state = res.state;
+  assert.equal(state.farms.length, 2);
+});
+
+test('hashPasscode returns stable non-empty digest', async () => {
+  const h1 = await hashPasscode('1234');
+  const h2 = await hashPasscode('1234');
+  const h3 = await hashPasscode('5678');
+  assert.ok(h1 && h1.length > 8);
+  assert.equal(h1, h2);
+  assert.notEqual(h1, h3);
+  assert.equal(await hashPasscode(''), null);
+});
+
+test('equipment marketplace has all 106 models and 10 non-repeating daily sales', () => {
+  assert.equal(EQUIPMENT_MODELS.length, 106);
+
+  // Check all 10 explicitly requested additions + key photo items
+  const requiredNames = [
+    'Case IH 8230 Combine',
+    'John Deere 8520T',
+    'John Deere 8200',
+    'John Deere S690 w/ Tracks',
+    'Fendt 1042',
+    'Challenger 1042',
+    'Gleaner S96 Combine',
+    'Gleaner 35 ft Header',
+    'Gleaner 12 Row Corn Head',
+    'Brent Avalanche 1100 Bushel Grain Cart',
+    'Case Super M',
+    'Case AF11 Combine',
+    'John Deere 9RX 710',
+    'John Deere X9 1100 w/ Tracks',
+    'John Deere 612R Sprayer',
+    'Versatile 620DT',
+    'Cat 485',
+    'Fendt 8T',
+    'Ashland 2811E Scraper',
+    'Old Flat Face Peterbilt Cabover',
+  ];
+  const namesSet = new Set(EQUIPMENT_MODELS.map((m) => m.name));
+  for (const req of requiredNames) {
+    assert.ok(namesSet.has(req), `Missing required model: ${req}`);
+  }
+
+  for (const cat of EQUIPMENT_CATEGORIES) {
+    const matches = EQUIPMENT_MODELS.filter((m) => m.category === cat);
+    assert.ok(matches.length >= 3, `Category ${cat} has too few models`);
+  }
+
+  // Deterministic for same date
+  const dayA = getDailyEquipmentListings('2026-12-21');
+  const dayB = getDailyEquipmentListings('2026-12-21');
+  assert.deepEqual(dayA, dayB);
+  assert.equal(dayA.length, 212);
+
+  // Check 14 consecutive days: exactly DAILY_SALE_COUNT deals each day and ZERO repeat on consecutive days
+  let prevSaleModels = new Set();
+  for (let i = 0; i < 14; i++) {
+    const dateStr = addDays('2026-12-15', i);
+    const listings = getDailyEquipmentListings(dateStr);
+    const sales = listings.filter((l) => l.onSale);
+    assert.equal(sales.length, DAILY_SALE_COUNT, `Expected ${DAILY_SALE_COUNT} sales on ${dateStr}`);
+
+    const saleModels = new Set();
+    for (const s of sales) {
+      assert.ok(s.price < s.regularPrice, `${s.title} sale price should be below regular price`);
+      assert.ok(s.discountPct >= 15 && s.discountPct <= 35);
+      assert.ok(!prevSaleModels.has(s.modelId), `${s.modelId} repeated on consecutive day ${dateStr}`);
+      saleModels.add(s.modelId);
+    }
+    prevSaleModels = saleModels;
+  }
+
+  // Alias & multi-word searches
+  const queries = [
+    ['jd 8520t', '8520t'],
+    ['case ih 8230', '8230'],
+    ['gleaner', 'gleaner'],
+    ['brent 1100', 'brent'],
+    ['challenger 1042', 'challenger'],
+    ['fendt 1042', 'fendt'],
+    ['s690', 's690'],
+  ];
+  for (const [q, expected] of queries) {
+    const found = searchEquipmentListings(dayA, { query: q });
+    assert.ok(found.length >= 2, `Expected >= 2 listings for query "${q}", got ${found.length}`);
+    assert.ok(found.every((i) => i.title.toLowerCase().includes(expected) || i.aliases.toLowerCase().includes(expected)));
+  }
+
+  // onSaleOnly filter returns exactly DAILY_SALE_COUNT items
+  const onlySales = searchEquipmentListings(dayA, { onSaleOnly: true });
+  assert.equal(onlySales.length, DAILY_SALE_COUNT);
+  assert.ok(onlySales.every((l) => l.onSale));
+
+  // Sorts
+  const asc = searchEquipmentListings(dayA, { sort: 'price-asc' });
+  assert.ok(asc[0].price <= asc[asc.length - 1].price);
+  const desc = searchEquipmentListings(dayA, { sort: 'price-desc' });
+  assert.ok(desc[0].price >= desc[desc.length - 1].price);
+});
+
+test('buyEquipment, sellEquipment, undo, and cross-day persistence work cleanly', () => {
+  const day1 = '2026-12-21';
+  const day2 = '2026-12-22';
+  const day1Listings = getDailyEquipmentListings(day1);
+  const day2Listings = getDailyEquipmentListings(day2);
+
+  let state = createDefaultState();
+  state = setCashBalance(state, 'farm-1', 500000, 'Start').state;
+
+  const trailer = day1Listings.find((i) => i.modelId === 'average-grain-trailer');
+  const jd8520t = day1Listings.find((i) => i.modelId === 'jd-8520t');
+
+  // Buy trailer on Day 1
+  let res = buyEquipment(state, 'farm-1', { ...trailer, listingId: trailer.id, dateStr: day1 });
+  assert.equal(res.ok, true);
+  state = res.state;
+  const buyEntryId = res.entry.id;
+  assert.equal(state.farms[0].cash, 500000 - trailer.price);
+  assert.equal(state.farms[0].equipment.length, 1);
+  assert.equal(state.farms[0].equipment[0].modelId, 'average-grain-trailer');
+
+  // Sell unowned JD 8520T on Day 1
+  res = sellEquipment(state, 'farm-1', { ...jd8520t, listingId: jd8520t.id, dateStr: day1 });
+  assert.equal(res.ok, true);
+  state = res.state;
+  const sellUnownedId = res.entry.id;
+  assert.equal(state.farms[0].cash, 500000 - trailer.price + jd8520t.price);
+  assert.equal(res.removedEquipment, null);
+
+  // Simulate closing tab on Day 1 evening and reopening on Day 2 morning
+  const reloaded = normalizeState(JSON.parse(JSON.stringify(state)));
+  assert.equal(reloaded.farms[0].cash, state.farms[0].cash);
+  assert.equal(reloaded.farms[0].equipment.length, 1);
+  assert.equal(reloaded.farms[0].bins.length, 4);
+  assert.equal(reloaded.farms[0].ledger.length, 3);
+
+  // Sell trailer on Day 2 using Day 2 listing matched by modelId
+  const day2Trailer = day2Listings.find((i) => i.modelId === 'average-grain-trailer');
+  res = sellEquipment(reloaded, 'farm-1', { ...day2Trailer, listingId: day2Trailer.id, dateStr: day2 });
+  assert.equal(res.ok, true);
+  state = res.state;
+  const sellOwnedId = res.entry.id;
+  assert.equal(state.farms[0].equipment.length, 0);
+  assert.ok(res.removedEquipment);
+  assert.equal(
+    state.farms[0].cash,
+    500000 - trailer.price + jd8520t.price + day2Trailer.price
+  );
+
+  // Undo Day 2 sell -> restores item into shed and reverses cash
+  res = deleteLedgerEntry(state, 'farm-1', sellOwnedId);
+  assert.equal(res.ok, true);
+  state = res.state;
+  assert.equal(state.farms[0].equipment.length, 1);
+  assert.equal(state.farms[0].cash, 500000 - trailer.price + jd8520t.price);
+
+  // Undo Day 1 sell unowned & buy trailer
+  res = deleteLedgerEntry(state, 'farm-1', sellUnownedId);
+  assert.equal(res.ok, true);
+  state = res.state;
+  res = deleteLedgerEntry(state, 'farm-1', buyEntryId);
+  assert.equal(res.ok, true);
+  state = res.state;
+  assert.equal(state.farms[0].cash, 500000);
+  assert.equal(state.farms[0].equipment.length, 0);
+});

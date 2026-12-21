@@ -1,0 +1,1661 @@
+import {
+  CROPS,
+  CROP_MAP,
+  getLocalDateStr,
+  getDailyPrices,
+  getPriceHistory,
+  msUntilNextDay,
+} from './market.js';
+
+import {
+  EQUIPMENT_CATEGORIES,
+  EQUIPMENT_BRANDS,
+  BRAND_COLORS,
+  DAILY_SALE_COUNT,
+  getDailyEquipmentListings,
+  searchEquipmentListings,
+} from './equipment.js';
+
+import {
+  DEFAULT_BUSHELS,
+  STORAGE_KEY,
+  createDefaultState,
+  normalizeState,
+  getActiveFarm,
+  selectFarm,
+  addFarm,
+  renameFarm,
+  deleteFarm,
+  setCashBalance,
+  adjustCash,
+  buyEquipment,
+  sellEquipment,
+  setBinCount,
+  updateBinMeta,
+  logElevatorLoad,
+  logHomeBinLoad,
+  sellFromBin,
+  emptyBin,
+  deleteLedgerEntry,
+  getFarmStats,
+  hashPasscode,
+} from './store.js';
+
+const SESSION_UNLOCK_KEY = 'floor-farm-tracker.unlocked';
+
+const CATEGORIES = {
+  spend: ['Buy Equipment', 'Land / Rent', 'Seed / Fuel', 'Grain Bin', 'Repairs / Parts'],
+  add: ['Sell Equipment', 'Custom Work', 'Cash Crop Bonus', 'Other Income'],
+};
+
+let appState = loadState();
+let todayStr = getLocalDateStr();
+let dailyPrices = getDailyPrices(todayStr);
+let priceHistory = getPriceHistory(todayStr, 14);
+let dailyListings = getDailyEquipmentListings(todayStr);
+
+let activeTab = 'elevator';
+let selectedCropId = 'soybeans';
+let selectedDest = 'elevator';
+let selectedAdjKind = 'spend';
+let selectedAdjCategory = CATEGORIES.spend[0];
+let ledgerFilter = 'all';
+let equipView = 'browse';
+let equipQuery = '';
+let equipCategory = 'all';
+let equipBrand = 'all';
+let equipCondition = 'all';
+let equipOnSaleOnly = false;
+let equipSort = 'sale-first';
+let pendingSellBinId = null;
+let pendingEditBinId = null;
+let pendingSharedState = null;
+let toastTimer = null;
+
+function esc(val) {
+  return String(val ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function fmtMoney(val, showSign = false) {
+  const num = Number(val) || 0;
+  const abs = Math.abs(num);
+  const str = abs.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  if (num < 0) return `-$${str}`;
+  if (showSign && num > 0) return `+$${str}`;
+  return `$${str}`;
+}
+
+function fmtMoneyShort(val) {
+  const num = Number(val) || 0;
+  const abs = Math.abs(num);
+  const str = Math.round(abs).toLocaleString('en-US');
+  return num < 0 ? `-$${str}` : `$${str}`;
+}
+
+function fmtBu(val) {
+  return Math.round(Number(val) || 0).toLocaleString('en-US');
+}
+
+function loadState() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return createDefaultState();
+    return normalizeState(JSON.parse(raw));
+  } catch {
+    return createDefaultState();
+  }
+}
+
+function saveState(nextState) {
+  appState = nextState;
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+  } catch {
+    // Ignore storage quota errors cleanly
+  }
+}
+
+function showToast(msg, isError = false) {
+  const el = document.getElementById('toast');
+  if (!el) return;
+  el.textContent = msg;
+  el.classList.toggle('error', isError);
+  el.classList.remove('hidden');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.add('hidden'), 3200);
+}
+
+function openModal(id) {
+  document.getElementById(id)?.classList.remove('hidden');
+}
+
+function closeModal(id) {
+  document.getElementById(id)?.classList.add('hidden');
+}
+
+function formatReadableDate(dateStr) {
+  const parts = String(dateStr).split('-').map(Number);
+  if (parts.length !== 3) return dateStr;
+  const d = new Date(parts[0], parts[1] - 1, parts[2]);
+  return d.toLocaleDateString('en-US', {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  });
+}
+
+function buildSparklineSvg(points, color) {
+  if (!points || points.length < 2) return '';
+  const w = 180;
+  const h = 36;
+  const pad = 4;
+  const values = points.map((p) => p.price);
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const range = Math.max(0.5, max - min);
+
+  const coords = points.map((p, idx) => {
+    const x = pad + (idx / (points.length - 1)) * (w - pad * 2);
+    const y = h - pad - ((p.price - min) / range) * (h - pad * 2);
+    return [x, y];
+  });
+
+  const line = coords.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
+  const last = coords[coords.length - 1];
+  const area = `${pad},${h - pad} ${line} ${(w - pad).toFixed(1)},${h - pad}`;
+
+  return `
+    <svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true">
+      <polygon points="${area}" fill="${color}" fill-opacity="0.14"></polygon>
+      <polyline points="${line}" fill="none" stroke="${color}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></polyline>
+      <circle cx="${last[0].toFixed(1)}" cy="${last[1].toFixed(1)}" r="3.4" fill="${color}"></circle>
+    </svg>
+  `;
+}
+
+function bytesToBase64Url(bytes) {
+  let bin = '';
+  for (let i = 0; i < bytes.length; i++) {
+    bin += String.fromCharCode(bytes[i]);
+  }
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function base64UrlToBytes(str) {
+  const b64 = String(str).replace(/-/g, '+').replace(/_/g, '/');
+  const pad = b64 + '==='.slice((b64.length + 3) % 4);
+  const bin = atob(pad);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) {
+    bytes[i] = bin.charCodeAt(i);
+  }
+  return bytes;
+}
+
+function compactStateForShare(stateObj) {
+  const farms = (stateObj.farms || []).map((f) => ({
+    ...f,
+    ledger: (f.ledger || []).map((e) => {
+      const { createdAt, prevBinCropId, prevBinLoads, prevBinBushels, removedEquipment, ...rest } = e;
+      return rest;
+    }),
+  }));
+  return {
+    version: 1,
+    activeFarmId: stateObj.activeFarmId,
+    farms,
+  };
+}
+
+async function encodeSharePayload(stateObj) {
+  const json = JSON.stringify(compactStateForShare(stateObj));
+  const rawBytes = new TextEncoder().encode(json);
+
+  if (typeof CompressionStream === 'function') {
+    try {
+      const cs = new CompressionStream('deflate-raw');
+      const writer = cs.writable.getWriter();
+      writer.write(rawBytes);
+      writer.close();
+      const buf = await new Response(cs.readable).arrayBuffer();
+      return `z:${bytesToBase64Url(new Uint8Array(buf))}`;
+    } catch {
+      // Fallback below
+    }
+  }
+  return bytesToBase64Url(rawBytes);
+}
+
+async function decodeSharePayload(encoded) {
+  const raw = String(encoded || '');
+  let bytes;
+
+  if (raw.startsWith('z:')) {
+    const compressed = base64UrlToBytes(raw.slice(2));
+    if (typeof DecompressionStream !== 'function') {
+      throw new Error('Browser cannot decompress sync link.');
+    }
+    const ds = new DecompressionStream('deflate-raw');
+    const writer = ds.writable.getWriter();
+    writer.write(compressed);
+    writer.close();
+    const buf = await new Response(ds.readable).arrayBuffer();
+    bytes = new Uint8Array(buf);
+  } else {
+    bytes = base64UrlToBytes(raw);
+  }
+
+  const json = new TextDecoder().decode(bytes);
+  return normalizeState(JSON.parse(json));
+}
+
+function getShortShareUrl() {
+  if (window.location.protocol === 'file:') {
+    return 'Open the published link or send floor-farm-tracker.html';
+  }
+  return window.location.origin + window.location.pathname;
+}
+
+function updateShortLinkBox() {
+  const box = document.getElementById('shortLinkBox');
+  if (box) box.value = getShortShareUrl();
+}
+
+async function checkIncomingShareHash() {
+  const hash = window.location.hash || '';
+  if (!hash.startsWith('#share=')) return;
+  try {
+    const encoded = hash.slice('#share='.length);
+    const parsed = await decodeSharePayload(encoded);
+    pendingSharedState = parsed;
+    const names = parsed.farms.map((f) => f.name).join(', ');
+    document.getElementById('shareImportText').textContent =
+      `Shared snapshot opened (${parsed.farms.length} farm${parsed.farms.length === 1 ? '' : 's'}: ${names}).`;
+    document.getElementById('shareImportBanner').classList.remove('hidden');
+  } catch {
+    showToast('Could not read the shared farm link.', true);
+  }
+}
+
+function checkLockState() {
+  const isProtected = Boolean(appState.passcodeHash);
+  const dot = document.getElementById('lockStatusDot');
+  dot?.classList.toggle('locked', isProtected);
+
+  const badge = document.getElementById('passcodeBadge');
+  const lockNowBtn = document.getElementById('btnLockNow');
+  const removeBtn = document.getElementById('btnRemovePasscode');
+  if (badge) {
+    badge.textContent = isProtected ? 'Passcode On' : 'Unlocked';
+    badge.className = isProtected ? 'badge badge-amber' : 'badge';
+  }
+  lockNowBtn?.classList.toggle('hidden', !isProtected);
+  removeBtn?.classList.toggle('hidden', !isProtected);
+
+  if (!isProtected) {
+    document.getElementById('lockScreen')?.classList.add('hidden');
+    return;
+  }
+
+  let unlocked = false;
+  try {
+    unlocked = sessionStorage.getItem(SESSION_UNLOCK_KEY) === appState.passcodeHash;
+  } catch {
+    unlocked = false;
+  }
+  document.getElementById('lockScreen')?.classList.toggle('hidden', unlocked);
+}
+
+function refreshMarketIfNewDay() {
+  const nowStr = getLocalDateStr();
+  if (nowStr !== todayStr) {
+    todayStr = nowStr;
+    dailyPrices = getDailyPrices(todayStr);
+    priceHistory = getPriceHistory(todayStr, 14);
+    dailyListings = getDailyEquipmentListings(todayStr);
+    renderAll();
+    showToast(`New day! Grain prices and today's equipment sales updated for ${formatReadableDate(todayStr)}.`);
+  }
+}
+
+function updateCountdown() {
+  refreshMarketIfNewDay();
+  const label = document.getElementById('marketDateLabel');
+  if (label) label.textContent = formatReadableDate(todayStr);
+
+  const ms = msUntilNextDay();
+  const totalSec = Math.floor(ms / 1000);
+  const hh = String(Math.floor(totalSec / 3600)).padStart(2, '0');
+  const mm = String(Math.floor((totalSec % 3600) / 60)).padStart(2, '0');
+  const ss = String(totalSec % 60).padStart(2, '0');
+  const cd = document.getElementById('marketCountdown');
+  if (cd) cd.textContent = `New prices in ${hh}:${mm}:${ss}`;
+}
+
+function renderHeader() {
+  const farm = getActiveFarm(appState);
+  const select = document.getElementById('farmSelect');
+  if (select) {
+    select.innerHTML = appState.farms
+      .map((f) => `<option value="${esc(f.id)}" ${f.id === farm.id ? 'selected' : ''}>${esc(f.name)}</option>`)
+      .join('');
+  }
+  const cashEl = document.getElementById('headerCashValue');
+  if (cashEl) cashEl.textContent = fmtMoney(farm.cash);
+
+  const cashPill = document.getElementById('cashPill');
+  if (cashPill) cashPill.classList.toggle('negative', farm.cash < 0);
+
+  const binBadge = document.getElementById('tabBinBadge');
+  if (binBadge) binBadge.textContent = String(farm.bins.length);
+
+  const equipBadge = document.getElementById('tabEquipBadge');
+  if (equipBadge) equipBadge.textContent = String((farm.equipment || []).length);
+}
+
+function renderCropBoard() {
+  const grid = document.getElementById('cropBoardGrid');
+  if (!grid) return;
+
+  grid.innerHTML = CROPS.map((crop) => {
+    const info = dailyPrices[crop.id];
+    const isSelected = crop.id === selectedCropId;
+    const isUp = info.delta >= 0;
+    const arrow = isUp ? '▲' : '▼';
+    const deltaText = info.delta < 0
+      ? `-$${Math.abs(info.delta).toFixed(2)}`
+      : `${info.delta > 0 ? '+' : ''}$${info.delta.toFixed(2)}`;
+    const spark = buildSparklineSvg(priceHistory[crop.id], isUp ? '#4ade80' : '#f87171');
+
+    return `
+      <button type="button" class="crop-card ${isSelected ? 'selected' : ''}" data-crop-card="${esc(crop.id)}">
+        <div class="crop-card-top">
+          <div class="crop-name-wrap">
+            <span class="crop-swatch" style="background:${crop.color}"></span>
+            <div>
+              <div class="crop-name">${esc(crop.name)}</div>
+              <div class="crop-base">$${crop.realAvg.toFixed(2)} avg × 3 = $${crop.basePrice.toFixed(2)} base</div>
+            </div>
+          </div>
+          <span class="signal-badge signal-${info.signal}">${info.signal}</span>
+        </div>
+
+        <div class="crop-price-row">
+          <div class="crop-price">$${info.price.toFixed(2)}<small>/bu</small></div>
+          <div class="delta ${isUp ? 'up' : 'down'}">${deltaText} ${arrow}</div>
+        </div>
+
+        <div class="sparkline-wrap">${spark}</div>
+
+        <div class="crop-card-foot">
+          <span>14-day trend</span>
+          <span>1,100 bu = <strong>${fmtMoneyShort(info.load1100Value)}</strong></span>
+        </div>
+      </button>
+    `;
+  }).join('');
+}
+
+function renderDispatchForm() {
+  const farm = getActiveFarm(appState);
+
+  const pills = document.getElementById('cropSelectPills');
+  if (pills) {
+    pills.innerHTML = CROPS.map((crop) => {
+      const p = dailyPrices[crop.id].price;
+      return `
+        <button type="button" class="crop-pill ${crop.id === selectedCropId ? 'active' : ''}" data-crop-pill="${esc(crop.id)}">
+          ${esc(crop.short)}
+          <span>$${p.toFixed(2)}</span>
+        </button>
+      `;
+    }).join('');
+  }
+
+  document.querySelectorAll('.dest-btn').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.dest === selectedDest);
+  });
+
+  const binGroup = document.getElementById('binPickerGroup');
+  const binSelect = document.getElementById('loadBinSelect');
+  binGroup?.classList.toggle('hidden', selectedDest !== 'bin');
+
+  if (binSelect) {
+    const prevVal = binSelect.value;
+    binSelect.innerHTML = farm.bins
+      .map((b) => {
+        const cropLabel = b.bushels > 0 && b.cropId
+          ? `${CROP_MAP[b.cropId].name} • ${fmtBu(b.bushels)} bu (${b.loads} load${b.loads === 1 ? '' : 's'})`
+          : 'Empty';
+        return `<option value="${esc(b.id)}">${esc(b.name)} — ${esc(cropLabel)}</option>`;
+      })
+      .join('');
+    if (farm.bins.some((b) => b.id === prevVal)) {
+      binSelect.value = prevVal;
+    }
+  }
+
+  updateLoadPreview();
+}
+
+function updateLoadPreview() {
+  const farm = getActiveFarm(appState);
+  const buInput = document.getElementById('loadBushels');
+  const bu = Math.max(0, Number(buInput?.value) || 0);
+  const crop = CROP_MAP[selectedCropId];
+  const price = dailyPrices[selectedCropId].price;
+
+  document.querySelectorAll('#loadForm .chip[data-bu]').forEach((c) => {
+    c.classList.toggle('active', Number(c.dataset.bu) === bu);
+  });
+
+  const titleEl = document.getElementById('loadPreviewTitle');
+  const subEl = document.getElementById('loadPreviewSub');
+  const amtEl = document.getElementById('loadPreviewAmount');
+  const submitBtn = document.getElementById('btnRecordLoad');
+  const warnEl = document.getElementById('binMixWarning');
+  const confirmWrap = document.getElementById('binMixConfirmWrap');
+  const confirmCb = document.getElementById('binMixConfirm');
+
+  if (selectedDest === 'elevator') {
+    const payout = bu * price;
+    titleEl.textContent = `Payout to ${farm.name}`;
+    subEl.textContent = `${fmtBu(bu)} bu ${crop.name} @ $${price.toFixed(2)}/bu`;
+    amtEl.textContent = fmtMoney(payout, true);
+    amtEl.classList.remove('bin-mode');
+    submitBtn.textContent = 'Deliver Load to Elevator';
+    warnEl?.classList.add('hidden');
+    confirmWrap?.classList.add('hidden');
+  } else {
+    const binSelect = document.getElementById('loadBinSelect');
+    const bin = farm.bins.find((b) => b.id === binSelect?.value) || farm.bins[0];
+    titleEl.textContent = `Store in ${bin ? bin.name : 'Home Bin'} (No Payout)`;
+    subEl.textContent = `${fmtBu(bu)} bu ${crop.name} • Worth ${fmtMoneyShort(bu * price)} at today's price`;
+    amtEl.textContent = '$0.00 (Stored)';
+    amtEl.classList.add('bin-mode');
+    submitBtn.textContent = `Haul Load to ${bin ? bin.name : 'Bin'}`;
+
+    const mismatch = bin && bin.bushels > 0 && bin.cropId && bin.cropId !== selectedCropId;
+    if (mismatch) {
+      warnEl.textContent = `Heads up: ${bin.name} currently holds ${CROP_MAP[bin.cropId].name} (${fmtBu(bin.bushels)} bu). Pick an empty bin or confirm mixing below.`;
+      warnEl.classList.remove('hidden');
+      confirmWrap.classList.remove('hidden');
+    } else {
+      warnEl.classList.add('hidden');
+      confirmWrap.classList.add('hidden');
+      if (confirmCb) confirmCb.checked = false;
+    }
+  }
+}
+
+function renderSummaryAndBreakdown() {
+  const farm = getActiveFarm(appState);
+  const stats = getFarmStats(farm, dailyPrices);
+
+  document.getElementById('summaryFarmTitle').textContent = `${farm.name} — Haul Summary`;
+  document.getElementById('kpiElevLoads').textContent = String(stats.elevatorLoads);
+  document.getElementById('kpiElevBu').textContent = `${fmtBu(stats.elevatorBushels)} bu sold`;
+  document.getElementById('kpiBinLoads').textContent = String(stats.binLoadsHauled);
+  document.getElementById('kpiBinBu').textContent = `${fmtBu(stats.binBushelsHauled)} bu hauled home`;
+  document.getElementById('kpiRevenue').textContent = fmtMoneyShort(stats.elevatorRevenue);
+  document.getElementById('kpiTotalLoads').textContent = `${stats.totalLoads} total load${stats.totalLoads === 1 ? '' : 's'}`;
+  document.getElementById('kpiStoredValue').textContent = fmtMoneyShort(stats.storedValue);
+  document.getElementById('kpiStoredBu').textContent = `${fmtBu(stats.binBushelsCurrent)} bu in bins now`;
+
+  const tbody = document.getElementById('cropBreakdownBody');
+  if (tbody) {
+    tbody.innerHTML = CROPS.map((crop) => {
+      const c = stats.byCrop[crop.id];
+      return `
+        <tr>
+          <td>
+            <span class="crop-swatch" style="background:${crop.color};display:inline-block;margin-right:6px"></span>
+            ${esc(crop.short)}
+          </td>
+          <td class="num">${c.elevatorLoads} <span class="muted">(${fmtBu(c.elevatorBushels)})</span></td>
+          <td class="num">${c.binLoadsHauled}</td>
+          <td class="num">${c.storedLoads > 0 ? `<strong>${c.storedLoads}</strong> <span class="muted">(${fmtBu(c.storedBushels)})</span>` : '—'}</td>
+        </tr>
+      `;
+    }).join('');
+  }
+}
+
+function renderBinsTab() {
+  const farm = getActiveFarm(appState);
+  const stats = getFarmStats(farm, dailyPrices);
+
+  const countInput = document.getElementById('binCountInput');
+  if (countInput && document.activeElement !== countInput) {
+    countInput.value = String(farm.bins.length);
+  }
+  document.getElementById('binsTotalBushels').textContent = `${fmtBu(stats.binBushelsCurrent)} bu`;
+  document.getElementById('binsTotalLoads').textContent = `${stats.binLoadsCurrent} load${stats.binLoadsCurrent === 1 ? '' : 's'}`;
+  document.getElementById('binsTotalValue').textContent = fmtMoney(stats.storedValue);
+
+  const grid = document.getElementById('binsGrid');
+  if (!grid) return;
+
+  grid.innerHTML = farm.bins.map((bin) => {
+    const hasGrain = bin.bushels > 0 && bin.cropId;
+    const crop = hasGrain ? CROP_MAP[bin.cropId] : null;
+    const pct = hasGrain ? Math.min(100, Math.max(8, (bin.bushels / Math.max(1, bin.capacityBu)) * 100)) : 0;
+    const estValue = hasGrain ? bin.bushels * dailyPrices[bin.cropId].price : 0;
+
+    return `
+      <article class="bin-card ${hasGrain ? 'filled' : ''}">
+        <div class="bin-card-head">
+          <div class="bin-title">${esc(bin.name)}</div>
+          <button type="button" class="btn btn-ghost btn-sm" data-edit-bin="${esc(bin.id)}">Edit</button>
+        </div>
+
+        <div class="bin-visual">
+          <div class="bin-roof"></div>
+          <div class="bin-fill" style="height:${pct.toFixed(1)}%;background:${crop ? crop.color : 'transparent'}"></div>
+          <div class="bin-visual-label">
+            <div class="bin-visual-bu">${fmtBu(bin.bushels)} bu</div>
+            <div class="bin-visual-crop" style="color:${crop ? crop.color : 'var(--muted)'}">${crop ? esc(crop.name) : 'Empty'}</div>
+          </div>
+        </div>
+
+        <div class="stack-sm">
+          <div class="bin-meta-row">
+            <span>Loads in bin</span>
+            <strong>${bin.loads} load${bin.loads === 1 ? '' : 's'}</strong>
+          </div>
+          <div class="bin-meta-row">
+            <span>Capacity</span>
+            <strong>${fmtBu(bin.capacityBu)} bu</strong>
+          </div>
+          <div class="bin-meta-row">
+            <span>Value today</span>
+            <strong class="${hasGrain ? 'accent-green' : ''}">${hasGrain ? fmtMoney(estValue) : '$0.00'}</strong>
+          </div>
+        </div>
+
+        ${
+          hasGrain
+            ? `<div class="btn-row">
+                 <button type="button" class="btn btn-primary btn-sm" style="flex:1" data-sell-bin="${esc(bin.id)}">Haul to Elevator</button>
+                 <button type="button" class="btn btn-ghost btn-sm" data-empty-bin="${esc(bin.id)}">Empty</button>
+               </div>`
+            : `<button type="button" class="btn btn-secondary btn-sm full-width" data-fill-bin="${esc(bin.id)}">Haul a Load Here</button>`
+        }
+      </article>
+    `;
+  }).join('');
+}
+
+function renderBankTab() {
+  const farm = getActiveFarm(appState);
+  document.getElementById('bankBalanceBadge').textContent = fmtMoney(farm.cash);
+
+  const cats = CATEGORIES[selectedAdjKind];
+  if (!cats.includes(selectedAdjCategory)) selectedAdjCategory = cats[0];
+
+  const chips = document.getElementById('categoryChips');
+  if (chips) {
+    chips.innerHTML = cats
+      .map((cat) => `<button type="button" class="chip ${cat === selectedAdjCategory ? 'active' : ''}" data-cat="${esc(cat)}">${esc(cat)}</button>`)
+      .join('');
+  }
+
+  document.querySelectorAll('.adj-btn').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.kind === selectedAdjKind);
+  });
+
+  const submitBtn = document.getElementById('btnAdjSubmit');
+  if (submitBtn) {
+    if (selectedAdjKind === 'spend') {
+      submitBtn.textContent = '− Record Expense';
+      submitBtn.className = 'btn btn-danger';
+    } else {
+      submitBtn.textContent = '+ Record Income';
+      submitBtn.className = 'btn btn-primary';
+    }
+  }
+
+  document.querySelectorAll('#ledgerFilters .chip').forEach((c) => {
+    c.classList.toggle('active', c.dataset.filter === ledgerFilter);
+  });
+
+  const body = document.getElementById('ledgerBody');
+  if (!body) return;
+
+  const filtered = (farm.ledger || []).filter((e) => {
+    if (ledgerFilter === 'all') return true;
+    if (ledgerFilter === 'elevator') return e.type === 'elevator' || e.type === 'bin_sell';
+    if (ledgerFilter === 'bins') return e.type === 'bin_in' || e.type === 'bin_sell';
+    if (ledgerFilter === 'money') return e.type === 'equip_add' || e.type === 'equip_spend' || e.type === 'cash_set';
+    return true;
+  });
+
+  if (filtered.length === 0) {
+    body.innerHTML = `<tr><td colspan="5" class="muted" style="text-align:center;padding:20px">No entries yet. Log a truckload or adjust cash to get started.</td></tr>`;
+    return;
+  }
+
+  body.innerHTML = filtered.map((e) => {
+    let badgeClass = 'badge';
+    let typeLabel = e.category || e.type;
+    let details = '';
+    let amtText = '';
+    let amtClass = '';
+
+    if (e.type === 'elevator' || e.type === 'bin_sell') {
+      badgeClass = 'badge badge-green';
+      typeLabel = e.type === 'bin_sell' ? 'Bin → Elevator' : 'Elevator Sale';
+      const cropName = CROP_MAP[e.cropId]?.name || e.cropId;
+      details = `${fmtBu(e.bushels)} bu ${cropName} @ $${Number(e.pricePerBu).toFixed(2)}/bu`;
+      if (e.binName) details += ` (from ${e.binName})`;
+      if (e.note) details += ` — ${e.note}`;
+      amtText = fmtMoney(e.amount, true);
+      amtClass = 'accent-green';
+    } else if (e.type === 'bin_in') {
+      badgeClass = 'badge badge-amber';
+      typeLabel = 'Stored in Bin';
+      const cropName = CROP_MAP[e.cropId]?.name || e.cropId;
+      details = `${fmtBu(e.bushels)} bu ${cropName} → ${e.binName || 'Bin'}`;
+      if (e.note) details += ` — ${e.note}`;
+      amtText = '$0.00 (Stored)';
+    } else if (e.type === 'equip_add') {
+      badgeClass = 'badge badge-green';
+      details = e.note || e.category || 'Added money';
+      amtText = fmtMoney(e.amount, true);
+      amtClass = 'accent-green';
+    } else if (e.type === 'equip_spend') {
+      badgeClass = 'badge badge-red';
+      details = e.note || e.category || 'Spent money';
+      amtText = fmtMoney(e.amount);
+      amtClass = 'error-text';
+    } else if (e.type === 'cash_set') {
+      badgeClass = 'badge';
+      details = `${e.note || 'Balance set'} (${fmtMoney(e.prevCash)} → ${fmtMoney(e.newCash)})`;
+      amtText = fmtMoney(e.amount, true);
+    }
+
+    return `
+      <tr>
+        <td style="white-space:nowrap">${esc(e.dateStr || '')}</td>
+        <td><span class="${badgeClass}">${esc(typeLabel)}</span></td>
+        <td>${esc(details)}</td>
+        <td class="num ${amtClass}" style="font-weight:700">${esc(amtText)}</td>
+        <td class="num"><button type="button" class="btn btn-ghost btn-sm" data-undo-entry="${esc(e.id)}">Undo</button></td>
+      </tr>
+    `;
+  }).join('');
+}
+
+function renderFarmsModal() {
+  const list = document.getElementById('farmsList');
+  if (!list) return;
+  list.innerHTML = appState.farms.map((f) => `
+    <div class="farm-row">
+      <input type="text" value="${esc(f.name)}" data-rename-input="${esc(f.id)}" aria-label="Farm name" />
+      <button type="button" class="btn btn-secondary btn-sm" data-save-rename="${esc(f.id)}">Save</button>
+      <button type="button" class="btn btn-ghost btn-sm" data-delete-farm="${esc(f.id)}" ${appState.farms.length <= 1 ? 'disabled' : ''}>Delete</button>
+    </div>
+  `).join('');
+}
+
+function getConditionBadgeClass(condition) {
+  if (condition === 'New') return 'cond-new';
+  if (condition === 'Used - Excellent') return 'cond-excellent';
+  if (condition === 'Used - Good') return 'cond-good';
+  return 'cond-fair';
+}
+
+function populateBrandFilter() {
+  const select = document.getElementById('equipBrandFilter');
+  if (!select || select.options.length > 0) return;
+  select.innerHTML = [
+    '<option value="all">All Brands</option>',
+    ...EQUIPMENT_BRANDS.map((b) => `<option value="${esc(b)}">${esc(b)}</option>`),
+  ].join('');
+}
+
+function renderEquipmentTab() {
+  const farm = getActiveFarm(appState);
+  const owned = farm.equipment || [];
+
+  populateBrandFilter();
+
+  const ownedByModel = new Map();
+  const ownedByListing = new Map();
+  for (const eq of owned) {
+    if (eq.modelId) {
+      ownedByModel.set(eq.modelId, (ownedByModel.get(eq.modelId) || 0) + 1);
+    } else if (eq.listingId) {
+      ownedByListing.set(eq.listingId, (ownedByListing.get(eq.listingId) || 0) + 1);
+    }
+  }
+
+  const saleCountToday = dailyListings.filter((l) => l.onSale).length;
+  document.getElementById('equipBrowseCount').textContent = String(dailyListings.length);
+  document.getElementById('equipShedCount').textContent = String(owned.length);
+
+  const saleTitle = document.getElementById('dailySalesTitle');
+  if (saleTitle) {
+    saleTitle.textContent = `Today's Daily Equipment Sales (${formatReadableDate(todayStr)})`;
+  }
+  const saleSub = document.getElementById('dailySalesSub');
+  if (saleSub) {
+    saleSub.textContent = `${saleCountToday} vehicles are discounted 15%–35% today — different vehicles go on sale every day at midnight.`;
+  }
+  const saleBtn = document.getElementById('btnToggleSaleOnly');
+  if (saleBtn) {
+    saleBtn.classList.toggle('active', equipOnSaleOnly);
+    saleBtn.textContent = equipOnSaleOnly
+      ? `Showing Today's Sales Only (${saleCountToday}) — Show All`
+      : `Show Only Today's Sales (${saleCountToday})`;
+  }
+
+  document.querySelectorAll('[data-equip-view]').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.equipView === equipView);
+  });
+  document.getElementById('equipBrowseView')?.classList.toggle('hidden', equipView !== 'browse');
+  document.getElementById('equipShedView')?.classList.toggle('hidden', equipView !== 'shed');
+
+  // Search clear button
+  document.getElementById('btnClearEquipSearch')?.classList.toggle('hidden', !equipQuery.trim());
+
+  // Category chips
+  const catWrap = document.getElementById('equipCategoryChips');
+  if (catWrap) {
+    const allCats = ['all', ...EQUIPMENT_CATEGORIES];
+    catWrap.innerHTML = allCats
+      .map((cat) => {
+        const label = cat === 'all' ? 'All Categories' : cat;
+        return `<button type="button" class="chip ${equipCategory === cat ? 'active' : ''}" data-equip-cat="${esc(cat)}">${esc(label)}</button>`;
+      })
+      .join('');
+  }
+
+  // Listings grid
+  const matches = searchEquipmentListings(dailyListings, {
+    query: equipQuery,
+    category: equipCategory,
+    brand: equipBrand,
+    condition: equipCondition,
+    onSaleOnly: equipOnSaleOnly,
+    sort: equipSort,
+  });
+
+  const countEl = document.getElementById('equipResultCount');
+  if (countEl) {
+    countEl.textContent = `Showing ${matches.length} of ${dailyListings.length} listings`;
+  }
+
+  const grid = document.getElementById('equipGrid');
+  if (grid) {
+    if (matches.length === 0) {
+      grid.innerHTML = `
+        <div class="equip-empty">
+          <h3>No matching equipment listings</h3>
+          <p class="muted">Try clearing your search or choosing another brand or category.</p>
+          <button type="button" class="btn btn-secondary btn-sm" id="btnResetEquipFilters">Reset All Filters</button>
+        </div>
+      `;
+    } else {
+      grid.innerHTML = matches
+        .map((item) => {
+          const brandColor = BRAND_COLORS[item.brand] || '#4ade80';
+          const ownedCount =
+            (item.modelId ? ownedByModel.get(item.modelId) || 0 : 0) +
+            (ownedByListing.get(item.id) || 0);
+          return `
+            <article class="equip-card ${item.onSale ? 'on-sale' : ''}" style="--brand-color:${brandColor}">
+              <div class="equip-card-top">
+                <span class="equip-brand-tag">${esc(item.brand)} • ${esc(item.category)}</span>
+                <div class="equip-badges">
+                  ${item.onSale ? `<span class="sale-badge">ON SALE • ${item.discountPct}% OFF</span>` : ''}
+                  ${ownedCount > 0 ? `<span class="badge badge-green">Owned ×${ownedCount}</span>` : ''}
+                  <span class="cond-badge ${getConditionBadgeClass(item.condition)}">${esc(item.condition)}</span>
+                </div>
+              </div>
+
+              <h4 class="equip-title">${esc(item.title)}</h4>
+              <div class="equip-specs">${esc(item.specs)}</div>
+
+              <div class="equip-meta-strip">
+                <span>${esc(item.year)} • ${esc(item.usage)}</span>
+                <span>${esc(item.location)}</span>
+              </div>
+
+              <div class="equip-price-row">
+                <div class="equip-price-stack">
+                  <div class="equip-price ${item.onSale ? 'sale-price' : ''}">${fmtMoneyShort(item.price)}</div>
+                  ${item.onSale ? `<span class="equip-old-price">${fmtMoneyShort(item.regularPrice)}</span>` : ''}
+                </div>
+                <span class="muted small">${item.onSale ? "Today's Deal" : 'MarketBook Price'}</span>
+              </div>
+
+              <div class="equip-actions">
+                <button type="button" class="btn btn-danger btn-sm" data-buy-listing="${esc(item.id)}">
+                  Buy (−${fmtMoneyShort(item.price)})
+                </button>
+                <button type="button" class="btn btn-primary btn-sm" data-sell-listing="${esc(item.id)}">
+                  Sell (+${fmtMoneyShort(item.price)})
+                </button>
+              </div>
+            </article>
+          `;
+        })
+        .join('');
+    }
+  }
+
+  // My Equipment Shed view
+  const totalValue = owned.reduce((sum, eq) => sum + (Number(eq.purchasePrice) || 0), 0);
+  document.getElementById('shedTotalUnits').textContent = `${owned.length} unit${owned.length === 1 ? '' : 's'}`;
+  document.getElementById('shedTotalValue').textContent = fmtMoneyShort(totalValue);
+
+  const shedGrid = document.getElementById('shedGrid');
+  if (shedGrid) {
+    if (owned.length === 0) {
+      shedGrid.innerHTML = `
+        <div class="equip-empty">
+          <h3>Your equipment shed is empty</h3>
+          <p class="muted">Buy tractors, combines, grain semis, or augers from the MarketBook listings to build out ${esc(farm.name)}'s fleet.</p>
+          <button type="button" class="btn btn-primary btn-sm" id="btnEmptyShedBrowse">Browse MarketBook</button>
+        </div>
+      `;
+    } else {
+      shedGrid.innerHTML = owned
+        .map((eq) => {
+          const brandColor = BRAND_COLORS[eq.brand] || '#4ade80';
+          return `
+            <article class="equip-card" style="--brand-color:${brandColor}">
+              <div class="equip-card-top">
+                <span class="equip-brand-tag">${esc(eq.brand || 'Equipment')} • ${esc(eq.category || 'Farm Gear')}</span>
+                <span class="cond-badge ${getConditionBadgeClass(eq.condition)}">${esc(eq.condition || 'Used')}</span>
+              </div>
+
+              <h4 class="equip-title">${esc(eq.title)}</h4>
+              <div class="equip-specs">${esc(eq.specs || '')}</div>
+
+              <div class="equip-meta-strip">
+                <span>${eq.year ? esc(eq.year) : '—'}</span>
+                <span>Bought ${esc(eq.purchasedAt || '')}</span>
+              </div>
+
+              <div class="equip-price-row">
+                <div class="equip-price">${fmtMoneyShort(eq.purchasePrice)}</div>
+                <span class="muted small">Value</span>
+              </div>
+
+              <button type="button" class="btn btn-primary btn-sm full-width" data-sell-owned="${esc(eq.id)}">
+                Sell from Shed (+${fmtMoneyShort(eq.purchasePrice)})
+              </button>
+            </article>
+          `;
+        })
+        .join('');
+    }
+  }
+}
+
+function renderAll() {
+  checkLockState();
+  renderHeader();
+  renderCropBoard();
+  renderDispatchForm();
+  renderSummaryAndBreakdown();
+  renderBinsTab();
+  renderEquipmentTab();
+  renderBankTab();
+}
+
+function switchTab(tabId) {
+  activeTab = tabId;
+  document.querySelectorAll('.tab').forEach((t) => {
+    const active = t.dataset.tab === tabId;
+    t.classList.toggle('active', active);
+    t.setAttribute('aria-selected', String(active));
+  });
+  document.querySelectorAll('.tab-panel').forEach((p) => {
+    p.classList.toggle('active', p.id === `tab-${tabId}`);
+  });
+  if (tabId === 'bins') renderBinsTab();
+  if (tabId === 'equipment') renderEquipmentTab();
+  if (tabId === 'bank') renderBankTab();
+}
+
+function updateSellBinPreview() {
+  if (!pendingSellBinId) return;
+  const farm = getActiveFarm(appState);
+  const bin = farm.bins.find((b) => b.id === pendingSellBinId);
+  if (!bin || !bin.cropId) return;
+  const raw = Math.max(0, Number(document.getElementById('sellBinBushels').value) || 0);
+  const sold = Math.min(raw, bin.bushels);
+  const price = dailyPrices[bin.cropId].price;
+  document.getElementById('sellBinPreviewSub').textContent =
+    `${fmtBu(sold)} bu ${CROP_MAP[bin.cropId].name} @ $${price.toFixed(2)}/bu`;
+  document.getElementById('sellBinPreviewAmount').textContent = fmtMoney(sold * price, true);
+}
+
+function wireEvents() {
+  // Tabs
+  document.querySelectorAll('.tab').forEach((btn) => {
+    btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+  });
+
+  // Header controls
+  document.getElementById('farmSelect').addEventListener('change', (e) => {
+    const res = selectFarm(appState, e.target.value);
+    if (res.ok) {
+      saveState(res.state);
+      renderAll();
+      showToast(`Switched to ${getActiveFarm(appState).name}.`);
+    }
+  });
+
+  document.getElementById('cashPill').addEventListener('click', () => switchTab('bank'));
+
+  document.getElementById('btnManageFarms').addEventListener('click', () => {
+    document.getElementById('farmsModalError').classList.add('hidden');
+    renderFarmsModal();
+    openModal('farmsModal');
+  });
+
+  document.getElementById('btnOpenShare').addEventListener('click', () => {
+    checkLockState();
+    updateShortLinkBox();
+    openModal('shareModal');
+  });
+
+  document.getElementById('btnCopyShortLink').addEventListener('click', async () => {
+    const shortUrl = getShortShareUrl();
+    const box = document.getElementById('shortLinkBox');
+    if (box) box.value = shortUrl;
+    if (window.location.protocol === 'file:') {
+      box?.select();
+      showToast('Send floor-farm-tracker.html or use the published link.');
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(shortUrl);
+      showToast('Short link copied!');
+    } catch {
+      box?.select();
+      showToast('Select and copy the short link above.');
+    }
+  });
+
+  // Close modal buttons & backdrop click
+  document.querySelectorAll('[data-close-modal]').forEach((btn) => {
+    btn.addEventListener('click', () => closeModal(btn.dataset.closeModal));
+  });
+  document.querySelectorAll('.modal').forEach((modal) => {
+    modal.addEventListener('click', (e) => {
+      if (e.target === modal) modal.classList.add('hidden');
+    });
+  });
+
+  // Crop cards & pills
+  document.getElementById('cropBoardGrid').addEventListener('click', (e) => {
+    const card = e.target.closest('[data-crop-card]');
+    if (!card) return;
+    selectedCropId = card.dataset.cropCard;
+    renderCropBoard();
+    renderDispatchForm();
+  });
+
+  document.getElementById('cropSelectPills').addEventListener('click', (e) => {
+    const pill = e.target.closest('[data-crop-pill]');
+    if (!pill) return;
+    selectedCropId = pill.dataset.cropPill;
+    renderCropBoard();
+    renderDispatchForm();
+  });
+
+  // Truckload form
+  document.getElementById('loadBushels').addEventListener('input', updateLoadPreview);
+  document.querySelectorAll('#loadForm .chip[data-bu]').forEach((chip) => {
+    chip.addEventListener('click', () => {
+      document.getElementById('loadBushels').value = chip.dataset.bu;
+      updateLoadPreview();
+    });
+  });
+
+  document.querySelectorAll('.dest-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      selectedDest = btn.dataset.dest;
+      renderDispatchForm();
+    });
+  });
+
+  document.getElementById('loadBinSelect').addEventListener('change', updateLoadPreview);
+
+  document.getElementById('loadForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const farm = getActiveFarm(appState);
+    const bushels = Number(document.getElementById('loadBushels').value);
+    const note = document.getElementById('loadNote').value;
+
+    if (selectedDest === 'elevator') {
+      const price = dailyPrices[selectedCropId].price;
+      const res = logElevatorLoad(appState, farm.id, {
+        cropId: selectedCropId,
+        bushels,
+        pricePerBu: price,
+        dateStr: todayStr,
+        note,
+      });
+      if (!res.ok) {
+        showToast(res.error, true);
+        return;
+      }
+      saveState(res.state);
+      document.getElementById('loadNote').value = '';
+      renderAll();
+      showToast(`Sold ${fmtBu(bushels)} bu ${CROP_MAP[selectedCropId].name} for ${fmtMoney(res.entry.amount)}!`);
+    } else {
+      const binId = document.getElementById('loadBinSelect').value;
+      const allowMix = document.getElementById('binMixConfirm').checked;
+      const res = logHomeBinLoad(appState, farm.id, {
+        cropId: selectedCropId,
+        bushels,
+        binId,
+        dateStr: todayStr,
+        note,
+        allowMix,
+      });
+      if (!res.ok) {
+        showToast(res.error, true);
+        return;
+      }
+      saveState(res.state);
+      document.getElementById('loadNote').value = '';
+      document.getElementById('binMixConfirm').checked = false;
+      renderAll();
+      showToast(`Stored ${fmtBu(bushels)} bu ${CROP_MAP[selectedCropId].name} in ${res.entry.binName} ($0 payout).`);
+    }
+  });
+
+  // Home Bins controls
+  document.getElementById('btnBinMinus').addEventListener('click', () => {
+    const inp = document.getElementById('binCountInput');
+    inp.value = String(Math.max(1, (Number(inp.value) || 1) - 1));
+  });
+  document.getElementById('btnBinPlus').addEventListener('click', () => {
+    const inp = document.getElementById('binCountInput');
+    inp.value = String(Math.min(30, (Number(inp.value) || 1) + 1));
+  });
+  document.getElementById('btnApplyBinCount').addEventListener('click', () => {
+    const farm = getActiveFarm(appState);
+    const errEl = document.getElementById('binToolbarError');
+    const desired = Number(document.getElementById('binCountInput').value);
+    const res = setBinCount(appState, farm.id, desired);
+    if (!res.ok) {
+      errEl.textContent = res.error;
+      errEl.classList.remove('hidden');
+      showToast(res.error, true);
+      return;
+    }
+    errEl.classList.add('hidden');
+    saveState(res.state);
+    renderAll();
+    showToast(`Updated home bins to ${getActiveFarm(appState).bins.length}.`);
+  });
+
+  document.getElementById('binsGrid').addEventListener('click', (e) => {
+    const farm = getActiveFarm(appState);
+    const sellBtn = e.target.closest('[data-sell-bin]');
+    if (sellBtn) {
+      const bin = farm.bins.find((b) => b.id === sellBtn.dataset.sellBin);
+      if (!bin || !bin.cropId) return;
+      pendingSellBinId = bin.id;
+      document.getElementById('sellBinTitle').textContent = `Haul from ${bin.name} to Elevator`;
+      document.getElementById('sellBinInfo').textContent =
+        `Currently storing ${fmtBu(bin.bushels)} bu of ${CROP_MAP[bin.cropId].name} (${bin.loads} load${bin.loads === 1 ? '' : 's'}).`;
+      document.getElementById('sellBinBushels').value = String(Math.min(DEFAULT_BUSHELS, Math.round(bin.bushels)));
+      document.getElementById('sellBinNote').value = '';
+      updateSellBinPreview();
+      openModal('sellBinModal');
+      return;
+    }
+
+    const editBtn = e.target.closest('[data-edit-bin]');
+    if (editBtn) {
+      const bin = farm.bins.find((b) => b.id === editBtn.dataset.editBin);
+      if (!bin) return;
+      pendingEditBinId = bin.id;
+      document.getElementById('editBinName').value = bin.name;
+      document.getElementById('editBinCap').value = String(bin.capacityBu);
+      openModal('editBinModal');
+      return;
+    }
+
+    const emptyBtn = e.target.closest('[data-empty-bin]');
+    if (emptyBtn) {
+      const bin = farm.bins.find((b) => b.id === emptyBtn.dataset.emptyBin);
+      if (!bin) return;
+      const res = emptyBin(appState, farm.id, bin.id);
+      if (res.ok) {
+        saveState(res.state);
+        renderAll();
+        showToast(`${bin.name} cleared.`);
+      }
+      return;
+    }
+
+    const fillBtn = e.target.closest('[data-fill-bin]');
+    if (fillBtn) {
+      selectedDest = 'bin';
+      switchTab('elevator');
+      renderDispatchForm();
+      document.getElementById('loadBinSelect').value = fillBtn.dataset.fillBin;
+      updateLoadPreview();
+    }
+  });
+
+  // Sell Bin modal
+  document.getElementById('sellBinBushels').addEventListener('input', updateSellBinPreview);
+  document.getElementById('sellBinQuickLoad').addEventListener('click', () => {
+    const farm = getActiveFarm(appState);
+    const bin = farm.bins.find((b) => b.id === pendingSellBinId);
+    if (!bin) return;
+    document.getElementById('sellBinBushels').value = String(Math.min(DEFAULT_BUSHELS, Math.round(bin.bushels)));
+    updateSellBinPreview();
+  });
+  document.getElementById('sellBinQuickAll').addEventListener('click', () => {
+    const farm = getActiveFarm(appState);
+    const bin = farm.bins.find((b) => b.id === pendingSellBinId);
+    if (!bin) return;
+    document.getElementById('sellBinBushels').value = String(Math.round(bin.bushels));
+    updateSellBinPreview();
+  });
+  document.getElementById('sellBinForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const farm = getActiveFarm(appState);
+    const bin = farm.bins.find((b) => b.id === pendingSellBinId);
+    if (!bin || !bin.cropId) return;
+    const bushels = Number(document.getElementById('sellBinBushels').value);
+    const note = document.getElementById('sellBinNote').value;
+    const price = dailyPrices[bin.cropId].price;
+    const res = sellFromBin(appState, farm.id, {
+      binId: bin.id,
+      bushels,
+      pricePerBu: price,
+      dateStr: todayStr,
+      note,
+    });
+    if (!res.ok) {
+      showToast(res.error, true);
+      return;
+    }
+    saveState(res.state);
+    closeModal('sellBinModal');
+    renderAll();
+    showToast(`Sold ${fmtBu(res.entry.bushels)} bu from ${bin.name} for ${fmtMoney(res.entry.amount)}!`);
+  });
+
+  // Edit Bin modal
+  document.getElementById('editBinForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const farm = getActiveFarm(appState);
+    const res = updateBinMeta(appState, farm.id, pendingEditBinId, {
+      name: document.getElementById('editBinName').value,
+      capacityBu: document.getElementById('editBinCap').value,
+    });
+    if (!res.ok) {
+      showToast(res.error, true);
+      return;
+    }
+    saveState(res.state);
+    closeModal('editBinModal');
+    renderAll();
+    showToast('Bin updated.');
+  });
+
+  // Equipment Market (MarketBook-style)
+  document.querySelectorAll('[data-equip-view]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      equipView = btn.dataset.equipView;
+      renderEquipmentTab();
+    });
+  });
+
+  document.getElementById('btnBackToMarket').addEventListener('click', () => {
+    equipView = 'browse';
+    renderEquipmentTab();
+  });
+
+  document.getElementById('btnToggleSaleOnly').addEventListener('click', () => {
+    equipOnSaleOnly = !equipOnSaleOnly;
+    renderEquipmentTab();
+  });
+
+  document.getElementById('equipSearch').addEventListener('input', (e) => {
+    equipQuery = e.target.value;
+    renderEquipmentTab();
+  });
+
+  document.getElementById('btnClearEquipSearch').addEventListener('click', () => {
+    equipQuery = '';
+    document.getElementById('equipSearch').value = '';
+    renderEquipmentTab();
+  });
+
+  document.getElementById('equipBrandFilter').addEventListener('change', (e) => {
+    equipBrand = e.target.value;
+    renderEquipmentTab();
+  });
+
+  document.getElementById('equipConditionFilter').addEventListener('change', (e) => {
+    equipCondition = e.target.value;
+    renderEquipmentTab();
+  });
+
+  document.getElementById('equipSort').addEventListener('change', (e) => {
+    equipSort = e.target.value;
+    renderEquipmentTab();
+  });
+
+  document.getElementById('equipCategoryChips').addEventListener('click', (e) => {
+    const chip = e.target.closest('[data-equip-cat]');
+    if (!chip) return;
+    equipCategory = chip.dataset.equipCat;
+    renderEquipmentTab();
+  });
+
+  document.getElementById('equipGrid').addEventListener('click', (e) => {
+    const resetBtn = e.target.closest('#btnResetEquipFilters');
+    if (resetBtn) {
+      equipQuery = '';
+      equipCategory = 'all';
+      equipBrand = 'all';
+      equipCondition = 'all';
+      equipOnSaleOnly = false;
+      equipSort = 'sale-first';
+      document.getElementById('equipSearch').value = '';
+      document.getElementById('equipBrandFilter').value = 'all';
+      document.getElementById('equipConditionFilter').value = 'all';
+      document.getElementById('equipSort').value = 'sale-first';
+      renderEquipmentTab();
+      return;
+    }
+
+    const buyBtn = e.target.closest('[data-buy-listing]');
+    if (buyBtn) {
+      const item = dailyListings.find((l) => l.id === buyBtn.dataset.buyListing);
+      if (!item) return;
+      const farm = getActiveFarm(appState);
+      const res = buyEquipment(appState, farm.id, {
+        listingId: item.id,
+        modelId: item.modelId,
+        title: item.title,
+        brand: item.brand,
+        category: item.category,
+        year: item.year,
+        condition: item.condition,
+        specs: item.specs,
+        price: item.price,
+        dateStr: todayStr,
+      });
+      if (!res.ok) {
+        showToast(res.error, true);
+        return;
+      }
+      saveState(res.state);
+      renderAll();
+      showToast(`Bought ${item.title} for ${fmtMoneyShort(item.price)}!`);
+      return;
+    }
+
+    const sellBtn = e.target.closest('[data-sell-listing]');
+    if (sellBtn) {
+      const item = dailyListings.find((l) => l.id === sellBtn.dataset.sellListing);
+      if (!item) return;
+      const farm = getActiveFarm(appState);
+      const res = sellEquipment(appState, farm.id, {
+        listingId: item.id,
+        modelId: item.modelId,
+        title: item.title,
+        brand: item.brand,
+        category: item.category,
+        year: item.year,
+        condition: item.condition,
+        specs: item.specs,
+        price: item.price,
+        dateStr: todayStr,
+      });
+      if (!res.ok) {
+        showToast(res.error, true);
+        return;
+      }
+      saveState(res.state);
+      renderAll();
+      const extra = res.removedEquipment ? ' (removed from shed)' : '';
+      showToast(`Sold ${item.title} for +${fmtMoneyShort(item.price)}${extra}!`);
+    }
+  });
+
+  document.getElementById('shedGrid').addEventListener('click', (e) => {
+    if (e.target.closest('#btnEmptyShedBrowse')) {
+      equipView = 'browse';
+      renderEquipmentTab();
+      return;
+    }
+
+    const sellOwnedBtn = e.target.closest('[data-sell-owned]');
+    if (!sellOwnedBtn) return;
+    const farm = getActiveFarm(appState);
+    const owned = (farm.equipment || []).find((eq) => eq.id === sellOwnedBtn.dataset.sellOwned);
+    if (!owned) return;
+    const res = sellEquipment(appState, farm.id, {
+      ownedId: owned.id,
+      listingId: owned.listingId,
+      modelId: owned.modelId,
+      title: owned.title,
+      brand: owned.brand,
+      category: owned.category,
+      year: owned.year,
+      condition: owned.condition,
+      specs: owned.specs,
+      price: owned.purchasePrice,
+      dateStr: todayStr,
+    });
+    if (!res.ok) {
+      showToast(res.error, true);
+      return;
+    }
+    saveState(res.state);
+    renderAll();
+    showToast(`Sold ${owned.title} from shed for +${fmtMoneyShort(owned.purchasePrice)}!`);
+  });
+
+  // Bank & Equipment tab
+  document.getElementById('setCashForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const farm = getActiveFarm(appState);
+    const val = document.getElementById('setCashInput').value;
+    const note = document.getElementById('setCashNote').value;
+    const res = setCashBalance(appState, farm.id, val, note);
+    if (!res.ok) {
+      showToast(res.error, true);
+      return;
+    }
+    saveState(res.state);
+    document.getElementById('setCashInput').value = '';
+    renderAll();
+    showToast(`${farm.name} cash set to ${fmtMoney(res.entry.newCash)}.`);
+  });
+
+  document.querySelectorAll('.adj-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      selectedAdjKind = btn.dataset.kind;
+      selectedAdjCategory = CATEGORIES[selectedAdjKind][0];
+      renderBankTab();
+    });
+  });
+
+  document.getElementById('categoryChips').addEventListener('click', (e) => {
+    const chip = e.target.closest('[data-cat]');
+    if (!chip) return;
+    selectedAdjCategory = chip.dataset.cat;
+    renderBankTab();
+  });
+
+  document.getElementById('cashAdjustForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const farm = getActiveFarm(appState);
+    const amount = document.getElementById('adjAmount').value;
+    const note = document.getElementById('adjNote').value;
+    const res = adjustCash(appState, farm.id, amount, selectedAdjKind, selectedAdjCategory, note);
+    if (!res.ok) {
+      showToast(res.error, true);
+      return;
+    }
+    saveState(res.state);
+    document.getElementById('adjAmount').value = '';
+    document.getElementById('adjNote').value = '';
+    renderAll();
+    showToast(
+      selectedAdjKind === 'add'
+        ? `Added ${fmtMoney(res.entry.amount)} to ${farm.name}.`
+        : `Recorded expense of ${fmtMoney(Math.abs(res.entry.amount))}.`
+    );
+  });
+
+  document.getElementById('ledgerFilters').addEventListener('click', (e) => {
+    const chip = e.target.closest('[data-filter]');
+    if (!chip) return;
+    ledgerFilter = chip.dataset.filter;
+    renderBankTab();
+  });
+
+  document.getElementById('ledgerBody').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-undo-entry]');
+    if (!btn) return;
+    const farm = getActiveFarm(appState);
+    const res = deleteLedgerEntry(appState, farm.id, btn.dataset.undoEntry);
+    if (!res.ok) {
+      showToast(res.error, true);
+      return;
+    }
+    saveState(res.state);
+    renderAll();
+    showToast('Entry undone and balances updated.');
+  });
+
+  // Farms modal
+  document.getElementById('farmsList').addEventListener('click', (e) => {
+    const errEl = document.getElementById('farmsModalError');
+    const saveBtn = e.target.closest('[data-save-rename]');
+    if (saveBtn) {
+      const id = saveBtn.dataset.saveRename;
+      const inp = document.querySelector(`[data-rename-input="${CSS.escape(id)}"]`);
+      const res = renameFarm(appState, id, inp?.value || '');
+      if (!res.ok) {
+        errEl.textContent = res.error;
+        errEl.classList.remove('hidden');
+        return;
+      }
+      errEl.classList.add('hidden');
+      saveState(res.state);
+      renderAll();
+      renderFarmsModal();
+      showToast('Farm renamed.');
+      return;
+    }
+
+    const delBtn = e.target.closest('[data-delete-farm]');
+    if (delBtn) {
+      const res = deleteFarm(appState, delBtn.dataset.deleteFarm);
+      if (!res.ok) {
+        errEl.textContent = res.error;
+        errEl.classList.remove('hidden');
+        return;
+      }
+      errEl.classList.add('hidden');
+      saveState(res.state);
+      renderAll();
+      renderFarmsModal();
+      showToast('Farm removed.');
+    }
+  });
+
+  document.getElementById('addFarmForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const errEl = document.getElementById('farmsModalError');
+    const name = document.getElementById('newFarmName').value;
+    const cash = Number(document.getElementById('newFarmCash').value) || 0;
+    const bins = Number(document.getElementById('newFarmBins').value) || 4;
+    const res = addFarm(appState, name, cash, bins);
+    if (!res.ok) {
+      errEl.textContent = res.error;
+      errEl.classList.remove('hidden');
+      return;
+    }
+    errEl.classList.add('hidden');
+    saveState(res.state);
+    document.getElementById('newFarmName').value = '';
+    document.getElementById('newFarmCash').value = '0';
+    renderAll();
+    renderFarmsModal();
+    showToast(`Added ${res.farm.name}!`);
+  });
+
+  // Passcode Lock / Unlock
+  document.getElementById('passcodeForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const val = document.getElementById('passcodeInput').value.trim();
+    if (!val) {
+      showToast('Enter a passcode first.', true);
+      return;
+    }
+    const digest = await hashPasscode(val);
+    const next = { ...appState, passcodeHash: digest };
+    saveState(next);
+    try {
+      sessionStorage.setItem(SESSION_UNLOCK_KEY, digest);
+    } catch {
+      // Ignore
+    }
+    document.getElementById('passcodeInput').value = '';
+    checkLockState();
+    showToast('Private passcode saved.');
+  });
+
+  document.getElementById('btnLockNow').addEventListener('click', () => {
+    try {
+      sessionStorage.removeItem(SESSION_UNLOCK_KEY);
+    } catch {
+      // Ignore
+    }
+    closeModal('shareModal');
+    checkLockState();
+  });
+
+  document.getElementById('btnRemovePasscode').addEventListener('click', () => {
+    const next = { ...appState, passcodeHash: null };
+    saveState(next);
+    try {
+      sessionStorage.removeItem(SESSION_UNLOCK_KEY);
+    } catch {
+      // Ignore
+    }
+    checkLockState();
+    showToast('Passcode removed.');
+  });
+
+  document.getElementById('unlockForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const val = document.getElementById('unlockInput').value;
+    const digest = await hashPasscode(val);
+    const errEl = document.getElementById('unlockError');
+    if (digest === appState.passcodeHash) {
+      try {
+        sessionStorage.setItem(SESSION_UNLOCK_KEY, digest);
+      } catch {
+        // Ignore
+      }
+      errEl.classList.add('hidden');
+      document.getElementById('unlockInput').value = '';
+      checkLockState();
+      showToast('Unlocked!');
+    } else {
+      errEl.textContent = 'Wrong passcode. Try again.';
+      errEl.classList.remove('hidden');
+    }
+  });
+
+  // Share Link & Backup JSON
+  document.getElementById('btnGenShareLink').addEventListener('click', async () => {
+    const encoded = await encodeSharePayload(appState);
+    const baseUrl = window.location.href.split('#')[0];
+    const url = `${baseUrl}#share=${encoded}`;
+    const box = document.getElementById('shareLinkBox');
+    box.value = url;
+    box.classList.remove('hidden');
+    document.getElementById('shareLinkHint').classList.toggle('hidden', window.location.protocol !== 'file:');
+
+    try {
+      await navigator.clipboard.writeText(url);
+      showToast('Compact sync link copied to clipboard!');
+    } catch {
+      box.select();
+      showToast('Compact sync link generated — copy it from the box.');
+    }
+  });
+
+  document.getElementById('btnExportJson').addEventListener('click', () => {
+    const blob = new Blob([JSON.stringify(appState, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `floor-farm-backup-${todayStr}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast('Backup JSON downloaded.');
+  });
+
+  document.getElementById('importJsonInput').addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const parsed = normalizeState(JSON.parse(text));
+      saveState(parsed);
+      renderAll();
+      closeModal('shareModal');
+      showToast(`Imported ${parsed.farms.length} farm(s)!`);
+    } catch {
+      showToast('Invalid backup JSON file.', true);
+    } finally {
+      e.target.value = '';
+    }
+  });
+
+  // Incoming shared snapshot banner actions
+  document.getElementById('btnDismissShared').addEventListener('click', () => {
+    pendingSharedState = null;
+    document.getElementById('shareImportBanner').classList.add('hidden');
+    history.replaceState(null, '', window.location.pathname + window.location.search);
+  });
+
+  document.getElementById('btnImportSharedReplace').addEventListener('click', () => {
+    if (!pendingSharedState) return;
+    const merged = { ...pendingSharedState, passcodeHash: appState.passcodeHash };
+    saveState(merged);
+    pendingSharedState = null;
+    document.getElementById('shareImportBanner').classList.add('hidden');
+    history.replaceState(null, '', window.location.pathname + window.location.search);
+    renderAll();
+    showToast('Loaded shared farm snapshot!');
+  });
+
+  document.getElementById('btnImportSharedMerge').addEventListener('click', () => {
+    if (!pendingSharedState) return;
+    const next = JSON.parse(JSON.stringify(appState));
+    for (const sf of pendingSharedState.farms) {
+      const idx = next.farms.findIndex((f) => f.id === sf.id);
+      if (idx >= 0) next.farms[idx] = sf;
+      else next.farms.push(sf);
+    }
+    saveState(normalizeState(next));
+    pendingSharedState = null;
+    document.getElementById('shareImportBanner').classList.add('hidden');
+    history.replaceState(null, '', window.location.pathname + window.location.search);
+    renderAll();
+    showToast('Merged shared farms into your tracker!');
+  });
+}
+
+function init() {
+  checkIncomingShareHash();
+  wireEvents();
+  renderAll();
+  updateCountdown();
+  setInterval(updateCountdown, 1000);
+}
+
+init();
