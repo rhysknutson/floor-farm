@@ -5,7 +5,16 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>1/64 Floor Farm Tracker</title>
   <meta name="robots" content="noindex, nofollow" />
-  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="styles.css?v=5" />
+  <script type="importmap">
+    {
+      "imports": {
+        "./market.js": "./market.js?v=5",
+        "./equipment.js": "./equipment.js?v=5",
+        "./store.js": "./store.js?v=5"
+      }
+    }
+  </script>
 </head>
 <body>
   <!-- Private Passcode Lock Screen -->
@@ -778,6 +787,6 @@
   <!-- Toast -->
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
-  <script type="module" src="app.js"></script>
+  <script type="module" src="app.js?v=5"></script>
 </body>
 </html>

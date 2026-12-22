@@ -36,8 +36,9 @@ ${appJs}
 </script>`;
 
 const out = html
-  .replace(/<link\s+rel=["']stylesheet["']\s+href=["']styles\.css["']\s*\/?>/i, () => `<style>\n${css}\n</style>`)
-  .replace(/<script\s+type=["']module["']\s+src=["']app\.js["']><\/script>/i, () => bundledScript);
+  .replace(/<script\s+type=["']importmap["']>[\s\S]*?<\/script>\s*/i, '')
+  .replace(/<link\s+rel=["']stylesheet["']\s+href=["']styles\.css(?:\?[^"']*)?["']\s*\/?>/i, () => `<style>\n${css}\n</style>`)
+  .replace(/<script\s+type=["']module["']\s+src=["']app\.js(?:\?[^"']*)?["']><\/script>/i, () => bundledScript);
 
 const outPath = join(__dirname, 'floor-farm-tracker.html');
 writeFileSync(outPath, out, 'utf8');
