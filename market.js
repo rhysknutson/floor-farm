@@ -1,4 +1,5 @@
 export const EPOCH_DATE = '2025-01-01';
+export const PRICE_MULTIPLIER = 2.25;
 
 export const CROPS = [
   {
@@ -6,7 +7,7 @@ export const CROPS = [
     name: 'Soybeans',
     short: 'Beans',
     realAvg: 13.0,
-    basePrice: 39.0,
+    basePrice: 29.25,
     color: '#84cc16',
     seed: 101,
   },
@@ -15,7 +16,7 @@ export const CROPS = [
     name: 'Corn',
     short: 'Corn',
     realAvg: 5.5,
-    basePrice: 16.5,
+    basePrice: 12.38,
     color: '#facc15',
     seed: 202,
   },
@@ -24,7 +25,7 @@ export const CROPS = [
     name: 'Wheat',
     short: 'Wheat',
     realAvg: 7.5,
-    basePrice: 22.5,
+    basePrice: 16.88,
     color: '#f59e0b',
     seed: 303,
   },
@@ -33,7 +34,7 @@ export const CROPS = [
     name: 'Canola',
     short: 'Canola',
     realAvg: 15.5,
-    basePrice: 46.5,
+    basePrice: 34.88,
     color: '#fde047',
     seed: 404,
   },
@@ -42,7 +43,7 @@ export const CROPS = [
     name: 'Oats',
     short: 'Oats',
     realAvg: 4.5,
-    basePrice: 13.5,
+    basePrice: 10.13,
     color: '#d6b37c',
     seed: 505,
   },
@@ -51,7 +52,7 @@ export const CROPS = [
     name: 'Flax',
     short: 'Flax',
     realAvg: 17.0,
-    basePrice: 51.0,
+    basePrice: 38.25,
     color: '#60a5fa',
     seed: 606,
   },

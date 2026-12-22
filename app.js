@@ -1,4 +1,5 @@
 import {
+  PRICE_MULTIPLIER,
   CROPS,
   CROP_MAP,
   getLocalDateStr,
@@ -394,7 +395,7 @@ function renderCropBoard() {
             <span class="crop-swatch" style="background:${crop.color}"></span>
             <div>
               <div class="crop-name">${esc(crop.name)}</div>
-              <div class="crop-base">$${crop.realAvg.toFixed(2)} avg × 3 = $${crop.basePrice.toFixed(2)} base</div>
+              <div class="crop-base">$${crop.realAvg.toFixed(2)} avg × ${PRICE_MULTIPLIER} = $${crop.basePrice.toFixed(2)} base</div>
             </div>
           </div>
           <span class="signal-badge signal-${info.signal}">${info.signal}</span>

@@ -1648,7 +1648,7 @@ textarea:focus {
         <div class="section-head">
           <div>
             <h2>Today's Grain Elevator Bids</h2>
-            <p class="muted">Real Prairie average prices × 3, shifting automatically every calendar day.</p>
+            <p class="muted">Real Prairie average prices × 2.25, shifting automatically every calendar day.</p>
           </div>
           <div class="market-note-chip">Both brothers see the exact same daily prices</div>
         </div>
@@ -1714,9 +1714,9 @@ textarea:focus {
               <div id="loadPreview" class="preview-box">
                 <div>
                   <div id="loadPreviewTitle" class="preview-title">Payout to My Farm</div>
-                  <div id="loadPreviewSub" class="muted small">1,100 bu Soybeans @ $39.00/bu</div>
+                  <div id="loadPreviewSub" class="muted small">1,100 bu Soybeans @ $29.25/bu</div>
                 </div>
-                <div id="loadPreviewAmount" class="preview-amount">+$42,900.00</div>
+                <div id="loadPreviewAmount" class="preview-amount">+$32,175.00</div>
               </div>
 
               <button id="btnRecordLoad" type="submit" class="btn btn-primary btn-lg">
@@ -2144,13 +2144,14 @@ textarea:focus {
 
 // --- market.js ---
 const EPOCH_DATE = '2025-01-01';
+const PRICE_MULTIPLIER = 2.25;
 const CROPS = [
   {
     id: 'soybeans',
     name: 'Soybeans',
     short: 'Beans',
     realAvg: 13.0,
-    basePrice: 39.0,
+    basePrice: 29.25,
     color: '#84cc16',
     seed: 101,
   },
@@ -2159,7 +2160,7 @@ const CROPS = [
     name: 'Corn',
     short: 'Corn',
     realAvg: 5.5,
-    basePrice: 16.5,
+    basePrice: 12.38,
     color: '#facc15',
     seed: 202,
   },
@@ -2168,7 +2169,7 @@ const CROPS = [
     name: 'Wheat',
     short: 'Wheat',
     realAvg: 7.5,
-    basePrice: 22.5,
+    basePrice: 16.88,
     color: '#f59e0b',
     seed: 303,
   },
@@ -2177,7 +2178,7 @@ const CROPS = [
     name: 'Canola',
     short: 'Canola',
     realAvg: 15.5,
-    basePrice: 46.5,
+    basePrice: 34.88,
     color: '#fde047',
     seed: 404,
   },
@@ -2186,7 +2187,7 @@ const CROPS = [
     name: 'Oats',
     short: 'Oats',
     realAvg: 4.5,
-    basePrice: 13.5,
+    basePrice: 10.13,
     color: '#d6b37c',
     seed: 505,
   },
@@ -2195,7 +2196,7 @@ const CROPS = [
     name: 'Flax',
     short: 'Flax',
     realAvg: 17.0,
-    basePrice: 51.0,
+    basePrice: 38.25,
     color: '#60a5fa',
     seed: 606,
   },
@@ -5259,7 +5260,7 @@ function renderCropBoard() {
             <span class="crop-swatch" style="background:${crop.color}"></span>
             <div>
               <div class="crop-name">${esc(crop.name)}</div>
-              <div class="crop-base">$${crop.realAvg.toFixed(2)} avg × 3 = $${crop.basePrice.toFixed(2)} base</div>
+              <div class="crop-base">$${crop.realAvg.toFixed(2)} avg × ${PRICE_MULTIPLIER} = $${crop.basePrice.toFixed(2)} base</div>
             </div>
           </div>
           <span class="signal-badge signal-${info.signal}">${info.signal}</span>

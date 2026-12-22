@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
+  PRICE_MULTIPLIER,
   CROPS,
   CROP_MAP,
   addDays,
@@ -42,15 +43,16 @@ import {
   hashPasscode,
 } from './store.js';
 
-test('all 6 crops have exact realAvg * 3 base prices anchored to Soybeans = $39', () => {
+test('all 6 crops have exact realAvg * 2.25 base prices anchored to Soybeans = $29.25', () => {
+  assert.equal(PRICE_MULTIPLIER, 2.25);
   assert.equal(CROPS.length, 6);
   const expected = {
-    soybeans: [13.0, 39.0],
-    corn: [5.5, 16.5],
-    wheat: [7.5, 22.5],
-    canola: [15.5, 46.5],
-    oats: [4.5, 13.5],
-    flax: [17.0, 51.0],
+    soybeans: [13.0, 29.25],
+    corn: [5.5, 12.38],
+    wheat: [7.5, 16.88],
+    canola: [15.5, 34.88],
+    oats: [4.5, 10.13],
+    flax: [17.0, 38.25],
   };
 
   for (const [id, [avg, base]] of Object.entries(expected)) {
@@ -58,7 +60,7 @@ test('all 6 crops have exact realAvg * 3 base prices anchored to Soybeans = $39'
     assert.ok(crop, `missing crop ${id}`);
     assert.equal(crop.realAvg, avg);
     assert.equal(crop.basePrice, base);
-    assert.equal(Number((crop.realAvg * 3).toFixed(2)), crop.basePrice);
+    assert.equal(Number((crop.realAvg * PRICE_MULTIPLIER).toFixed(2)), crop.basePrice);
   }
 });
 
