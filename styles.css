@@ -1500,10 +1500,82 @@ textarea:focus {
   border-color: var(--red);
 }
 
+/* Logs & Livestock Tab */
+.commodity-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.livestock-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.dairy-header-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.dairy-header-row h3 {
+  margin: 0 0 2px;
+}
+
+.dairy-header-row p {
+  margin: 0;
+}
+
+.dairy-toggle-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: #131c17;
+  border: 1px solid var(--border-strong);
+  cursor: pointer;
+  font-weight: 700;
+  font-size: 0.9rem;
+}
+
+.dairy-toggle-pill input {
+  width: 17px;
+  height: 17px;
+  accent-color: var(--green);
+  cursor: pointer;
+}
+
+.dairy-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.dairy-kpi-strip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.dairy-breakdown {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 2px;
+}
+
 /* Responsive */
 @media (max-width: 980px) {
   .crop-grid,
-  .equip-grid {
+  .equip-grid,
+  .commodity-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .equip-search-row {
@@ -1513,7 +1585,9 @@ textarea:focus {
     grid-column: 1 / -1;
   }
   .dispatch-layout,
-  .bank-top-grid {
+  .bank-top-grid,
+  .livestock-grid,
+  .dairy-grid {
     grid-template-columns: 1fr;
   }
 }
@@ -1524,6 +1598,8 @@ textarea:focus {
   }
   .crop-grid,
   .equip-grid,
+  .commodity-grid,
+  .dairy-kpi-strip,
   .equip-search-row,
   .pill-grid,
   .row-split,

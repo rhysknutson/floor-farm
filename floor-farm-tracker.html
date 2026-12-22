@@ -1508,10 +1508,82 @@ textarea:focus {
   border-color: var(--red);
 }
 
+/* Logs & Livestock Tab */
+.commodity-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.livestock-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.dairy-header-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.dairy-header-row h3 {
+  margin: 0 0 2px;
+}
+
+.dairy-header-row p {
+  margin: 0;
+}
+
+.dairy-toggle-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: #131c17;
+  border: 1px solid var(--border-strong);
+  cursor: pointer;
+  font-weight: 700;
+  font-size: 0.9rem;
+}
+
+.dairy-toggle-pill input {
+  width: 17px;
+  height: 17px;
+  accent-color: var(--green);
+  cursor: pointer;
+}
+
+.dairy-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.dairy-kpi-strip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.dairy-breakdown {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 2px;
+}
+
 /* Responsive */
 @media (max-width: 980px) {
   .crop-grid,
-  .equip-grid {
+  .equip-grid,
+  .commodity-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .equip-search-row {
@@ -1521,7 +1593,9 @@ textarea:focus {
     grid-column: 1 / -1;
   }
   .dispatch-layout,
-  .bank-top-grid {
+  .bank-top-grid,
+  .livestock-grid,
+  .dairy-grid {
     grid-template-columns: 1fr;
   }
 }
@@ -1532,6 +1606,8 @@ textarea:focus {
   }
   .crop-grid,
   .equip-grid,
+  .commodity-grid,
+  .dairy-kpi-strip,
   .equip-search-row,
   .pill-grid,
   .row-split,
@@ -1632,6 +1708,10 @@ textarea:focus {
       <button class="tab" data-tab="bins" role="tab" aria-selected="false" type="button">
         Home Grain Bins
         <span id="tabBinBadge" class="tab-badge">4</span>
+      </button>
+      <button class="tab" data-tab="livestock" role="tab" aria-selected="false" type="button">
+        Logs &amp; Livestock
+        <span id="tabDairyBadge" class="tab-badge hidden">0</span>
       </button>
       <button class="tab" data-tab="equipment" role="tab" aria-selected="false" type="button">
         Equipment Market
@@ -1816,6 +1896,190 @@ textarea:focus {
         <div id="binsGrid" class="bins-grid"></div>
       </section>
 
+      <!-- TAB: LOGS & LIVESTOCK -->
+      <section id="tab-livestock" class="tab-panel" role="tabpanel">
+        <div class="section-head">
+          <div>
+            <h2>Logs, Beef Cows &amp; Dairy</h2>
+            <p class="muted">Timber logs &amp; beef cows pay Prairie average × 2 (shifting daily). Enable dairy cows for monthly milk cheques &amp; quota on sale.</p>
+          </div>
+          <div class="market-note-chip">Daily prices match for both brothers</div>
+        </div>
+
+        <div id="commodityBoardGrid" class="commodity-grid"></div>
+
+        <div class="livestock-grid">
+          <!-- Sell Timber Logs -->
+          <section class="card">
+            <div class="card-head">
+              <h3>Sell Timber Logs</h3>
+              <span class="badge badge-amber">Avg × 2</span>
+            </div>
+            <form id="logsForm" class="stack-sm">
+              <div>
+                <label class="field-label" for="logsCount">Number of Logs</label>
+                <input id="logsCount" type="number" min="1" step="1" value="20" required />
+                <div class="quick-chips">
+                  <button type="button" class="chip" data-logs-qty="10">10</button>
+                  <button type="button" class="chip active" data-logs-qty="20">20</button>
+                  <button type="button" class="chip" data-logs-qty="40">40</button>
+                  <button type="button" class="chip" data-logs-qty="60">60</button>
+                </div>
+              </div>
+              <div>
+                <label class="field-label" for="logsNote">Note (optional)</label>
+                <input id="logsNote" type="text" placeholder="e.g. Spruce load from bush" />
+              </div>
+              <div class="preview-box">
+                <div>
+                  <div class="preview-title">Timber Log Payout</div>
+                  <div id="logsPreviewSub" class="muted small">20 logs @ $130.00/log</div>
+                </div>
+                <div id="logsPreviewAmount" class="preview-amount">+$2,600.00</div>
+              </div>
+              <button id="btnSellLogs" type="submit" class="btn btn-primary btn-lg">Sell Logs</button>
+            </form>
+          </section>
+
+          <!-- Sell Beef Cows -->
+          <section class="card">
+            <div class="card-head">
+              <h3>Sell Beef Cows</h3>
+              <span class="badge badge-amber">Avg × 2</span>
+            </div>
+            <form id="beefForm" class="stack-sm">
+              <div>
+                <label class="field-label" for="beefCount">Number of Beef Cows</label>
+                <input id="beefCount" type="number" min="1" step="1" value="5" required />
+                <div class="quick-chips">
+                  <button type="button" class="chip" data-beef-qty="1">1</button>
+                  <button type="button" class="chip active" data-beef-qty="5">5</button>
+                  <button type="button" class="chip" data-beef-qty="10">10</button>
+                  <button type="button" class="chip" data-beef-qty="20">20</button>
+                </div>
+              </div>
+              <div>
+                <label class="field-label" for="beefNote">Note (optional)</label>
+                <input id="beefNote" type="text" placeholder="e.g. Finished steers to auction" />
+              </div>
+              <div class="preview-box">
+                <div>
+                  <div class="preview-title">Beef Sale Payout</div>
+                  <div id="beefPreviewSub" class="muted small">5 cows @ $6,000.00/cow</div>
+                </div>
+                <div id="beefPreviewAmount" class="preview-amount">+$30,000.00</div>
+              </div>
+              <button id="btnSellBeef" type="submit" class="btn btn-primary btn-lg">Sell Beef Cows</button>
+            </form>
+          </section>
+        </div>
+
+        <!-- Dairy Cows & Quota -->
+        <section id="dairyCard" class="card">
+          <div class="dairy-header-row">
+            <div>
+              <h3>Dairy Cows &amp; Quota</h3>
+              <p class="muted small">Earn monthly milk income per cow for <strong id="dairyFarmNameLabel">My Farm</strong>, and collect dairy quota value when selling cows.</p>
+            </div>
+            <label class="dairy-toggle-pill">
+              <input id="dairyEnabledToggle" type="checkbox" />
+              <span>This farm has dairy cows</span>
+            </label>
+          </div>
+
+          <div id="dairyOffNotice" class="subcard muted">
+            Dairy cows are currently turned off for this farm. Flip the switch above if you run dairy cows to set your herd size, collect monthly milk cheques, and sell cows with quota.
+          </div>
+
+          <div id="dairyOnContent" class="hidden">
+            <div class="dairy-grid">
+              <!-- Herd & Monthly Milk -->
+              <div class="subcard stack-sm">
+                <div class="dairy-kpi-strip">
+                  <div class="kpi">
+                    <div class="kpi-label">Dairy Herd</div>
+                    <div id="dairyHerdKpi" class="kpi-value">0</div>
+                    <div class="kpi-sub">cows</div>
+                  </div>
+                  <div class="kpi">
+                    <div class="kpi-label">Monthly Cheque</div>
+                    <div id="dairyMonthlyKpi" class="kpi-value accent-green">$0</div>
+                    <div class="kpi-sub">per month</div>
+                  </div>
+                  <div class="kpi">
+                    <div class="kpi-label">Last Paid</div>
+                    <div id="dairyLastPaidKpi" class="kpi-value" style="font-size:1.05rem">—</div>
+                    <div class="kpi-sub">auto-pays monthly</div>
+                  </div>
+                </div>
+
+                <form id="dairyConfigForm" class="stack-sm">
+                  <div class="row-split">
+                    <div>
+                      <label class="field-label" for="dairyCowsInput">Number of Dairy Cows</label>
+                      <input id="dairyCowsInput" type="number" min="0" step="1" value="0" required />
+                      <div class="quick-chips">
+                        <button type="button" class="chip" id="btnDairyAdd5">+5</button>
+                        <button type="button" class="chip" id="btnDairyAdd10">+10</button>
+                      </div>
+                    </div>
+                    <div>
+                      <label class="field-label" for="dairyMonthlyRateInput">Milk Income / Cow / Month ($)</label>
+                      <input id="dairyMonthlyRateInput" type="number" min="1" step="1" value="1500" required />
+                      <div class="muted small" style="margin-top:4px">Canadian avg ≈ $1,350–$1,650/cow</div>
+                    </div>
+                  </div>
+                  <button type="submit" class="btn btn-secondary">Save Dairy Herd Settings</button>
+                </form>
+
+                <button id="btnCollectMilk" type="button" class="btn btn-primary btn-lg full-width">
+                  Collect Monthly Milk Cheque (+$0.00)
+                </button>
+              </div>
+
+              <!-- Sell Dairy Cows + Quota -->
+              <div class="subcard stack-sm">
+                <h4 style="margin:0">Sell Dairy Cows &amp; Quota</h4>
+                <form id="sellDairyForm" class="stack-sm">
+                  <div>
+                    <label class="field-label" for="sellDairyCount">Cows to Sell</label>
+                    <input id="sellDairyCount" type="number" min="1" step="1" value="1" required />
+                    <div class="quick-chips">
+                      <button type="button" class="chip" data-dairy-sell-qty="1">1</button>
+                      <button type="button" class="chip" data-dairy-sell-qty="5">5</button>
+                      <button type="button" class="chip" data-dairy-sell-qty="10">10</button>
+                      <button type="button" class="chip" data-dairy-sell-qty="all">All</button>
+                    </div>
+                  </div>
+
+                  <label class="checkbox-row">
+                    <input id="sellDairyIncludeQuota" type="checkbox" checked />
+                    <span><strong>Include Dairy Quota</strong> (1 kg/day butterfat per cow)</span>
+                  </label>
+
+                  <div>
+                    <label class="field-label" for="sellDairyNote">Note (optional)</label>
+                    <input id="sellDairyNote" type="text" placeholder="e.g. Herd reduction &amp; quota transfer" />
+                  </div>
+
+                  <div class="preview-box">
+                    <div style="flex:1">
+                      <div class="preview-title">Dairy Sale Breakdown</div>
+                      <div id="sellDairyBreakdown" class="dairy-breakdown muted small"></div>
+                    </div>
+                    <div id="sellDairyPreviewAmount" class="preview-amount">+$0.00</div>
+                  </div>
+
+                  <button id="btnSellDairy" type="submit" class="btn btn-primary btn-lg full-width">
+                    Sell Dairy Cows &amp; Quota
+                  </button>
+                </form>
+              </div>
+            </div>
+          </div>
+        </section>
+      </section>
+
       <!-- TAB 3: EQUIPMENT MARKET (MarketBook-style) -->
       <section id="tab-equipment" class="tab-panel" role="tabpanel">
         <div class="card market-header-card">
@@ -1969,6 +2233,7 @@ textarea:focus {
               <button type="button" class="chip active" data-filter="all">All</button>
               <button type="button" class="chip" data-filter="elevator">Elevator Sales</button>
               <button type="button" class="chip" data-filter="bins">Home Bins</button>
+              <button type="button" class="chip" data-filter="livestock">Logs &amp; Livestock</button>
               <button type="button" class="chip" data-filter="money">Equipment &amp; Cash</button>
             </div>
           </div>
@@ -2348,6 +2613,159 @@ function msUntilNextDay(now = new Date()) {
   const d = now instanceof Date ? now : new Date(now);
   const nextMidnight = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1, 0, 0, 0, 50);
   return Math.max(0, nextMidnight.getTime() - d.getTime());
+}
+const LOGS_MULTIPLIER = 2;
+const BEEF_MULTIPLIER = 2;
+const DEFAULT_DAIRY_MONTHLY_PER_COW = 1500;
+const COMMODITIES = [
+  {
+    id: 'logs',
+    name: 'Timber Logs',
+    unit: 'log',
+    realAvg: 65,
+    multiplier: LOGS_MULTIPLIER,
+    basePrice: 130,
+    step: 1,
+    minRatio: 0.72,
+    maxRatio: 1.32,
+    vol: 0.14,
+    seed: 707,
+  },
+  {
+    id: 'beef',
+    name: 'Beef Cows',
+    unit: 'cow',
+    realAvg: 3000,
+    multiplier: BEEF_MULTIPLIER,
+    basePrice: 6000,
+    step: 50,
+    minRatio: 0.72,
+    maxRatio: 1.32,
+    vol: 0.14,
+    seed: 808,
+  },
+  {
+    id: 'dairyCow',
+    name: 'Dairy Cows',
+    unit: 'cow',
+    realAvg: 3200,
+    multiplier: 1,
+    basePrice: 3200,
+    step: 50,
+    minRatio: 0.78,
+    maxRatio: 1.25,
+    vol: 0.11,
+    seed: 909,
+  },
+  {
+    id: 'dairyQuota',
+    name: 'Dairy Quota',
+    unit: 'kg/day',
+    realAvg: 35000,
+    multiplier: 1,
+    basePrice: 35000,
+    step: 250,
+    minRatio: 0.90,
+    maxRatio: 1.10,
+    vol: 0.05,
+    seed: 1010,
+  },
+];
+const COMMODITY_MAP = Object.fromEntries(COMMODITIES.map((c) => [c.id, c]));
+
+function roundToStep(val, step) {
+  const s = step > 0 ? step : 1;
+  return Math.round(val / s) * s;
+}
+
+function computeCommoditySeries(cfg, maxDayIdx) {
+  const target = Math.max(0, maxDayIdx);
+  const minP = roundToStep(cfg.basePrice * cfg.minRatio, cfg.step);
+  const maxP = roundToStep(cfg.basePrice * cfg.maxRatio, cfg.step);
+  const prices = new Array(target + 1);
+  let prev = cfg.basePrice;
+
+  for (let day = 0; day <= target; day++) {
+    const rng = mulberry32(hashSeed(day, cfg.seed));
+    const approxNormal = (rng() + rng() + rng() - 1.5) * 1.15;
+    const raw =
+      cfg.basePrice +
+      0.55 * (prev - cfg.basePrice) +
+      approxNormal * cfg.vol * cfg.basePrice;
+
+    let price = roundToStep(clamp(raw, minP, maxP), cfg.step);
+
+    if (day > 0 && price === prev) {
+      const dir = rng() >= 0.5 ? 1 : -1;
+      let nudged = roundToStep(prev + dir * cfg.step, cfg.step);
+      if (nudged > maxP || nudged < minP) {
+        nudged = roundToStep(prev - dir * cfg.step, cfg.step);
+      }
+      price = clamp(nudged, minP, maxP);
+    }
+
+    prices[day] = Number(price.toFixed(2));
+    prev = prices[day];
+  }
+
+  return prices;
+}
+function getDailyCommodityPrices(dateStr = getLocalDateStr()) {
+  const idx = dayIndexFromDateStr(dateStr);
+  const effectiveIdx = Math.max(1, idx);
+  const result = {};
+
+  for (const cfg of COMMODITIES) {
+    const series = computeCommoditySeries(cfg, effectiveIdx);
+    const price = series[effectiveIdx];
+    const prevPrice = series[effectiveIdx - 1];
+    const delta = Number((price - prevPrice).toFixed(2));
+    result[cfg.id] = {
+      id: cfg.id,
+      name: cfg.name,
+      unit: cfg.unit,
+      realAvg: cfg.realAvg,
+      multiplier: cfg.multiplier,
+      basePrice: cfg.basePrice,
+      price,
+      prevPrice,
+      delta,
+      signal: getSignal(price, cfg.basePrice),
+    };
+  }
+
+  return result;
+}
+function getMonthKey(dateStr = getLocalDateStr()) {
+  const clean = String(dateStr || '').trim();
+  if (/^\d{4}-\d{2}/.test(clean)) return clean.slice(0, 7);
+  return getLocalDateStr().slice(0, 7);
+}
+
+function parseMonthKey(monthKey) {
+  const m = String(monthKey || '').match(/^(\d{4})-(\d{2})$/);
+  if (!m) return null;
+  const year = Number(m[1]);
+  const month = Number(m[2]);
+  if (!Number.isFinite(year) || !Number.isFinite(month) || month < 1 || month > 12) return null;
+  return year * 12 + (month - 1);
+}
+
+function formatMonthIndex(idx) {
+  const year = Math.floor(idx / 12);
+  const month = (idx % 12) + 1;
+  return `${year}-${pad2(month)}`;
+}
+function listElapsedMonths(lastPaidMonth, currentMonth) {
+  const startIdx = parseMonthKey(lastPaidMonth);
+  const endIdx = parseMonthKey(currentMonth);
+  if (startIdx === null || endIdx === null || endIdx <= startIdx) return [];
+  const total = Math.min(24, endIdx - startIdx);
+  const out = [];
+  for (let i = total; i >= 1; i--) {
+    out.push(formatMonthIndex(endIdx - i + 1));
+  }
+  return out;
 }
 
 
@@ -3994,6 +4412,23 @@ function createBins(count, capacityBu = DEFAULT_BIN_CAPACITY) {
   return bins;
 }
 
+function normalizeDairy(rawDairy) {
+  const src = rawDairy && typeof rawDairy === 'object' ? rawDairy : {};
+  const rateRaw = Number(src.monthlyRatePerCow);
+  const monthlyRatePerCow = Number.isFinite(rateRaw) && rateRaw > 0
+    ? round2(rateRaw)
+    : DEFAULT_DAIRY_MONTHLY_PER_COW;
+  const lastPaid = typeof src.lastPaidMonth === 'string' && /^\d{4}-\d{2}$/.test(src.lastPaidMonth)
+    ? src.lastPaidMonth
+    : null;
+  return {
+    enabled: Boolean(src.enabled),
+    cows: Math.max(0, Math.round(Number(src.cows) || 0)),
+    monthlyRatePerCow,
+    lastPaidMonth: lastPaid,
+  };
+}
+
 function createFarm(id, name, startingCash = 0, binCount = 4) {
   const clampedBins = Math.min(MAX_BINS, Math.max(MIN_BINS, Math.round(binCount || 4)));
   return {
@@ -4003,6 +4438,7 @@ function createFarm(id, name, startingCash = 0, binCount = 4) {
     defaultBushels: DEFAULT_BUSHELS,
     bins: createBins(clampedBins, DEFAULT_BIN_CAPACITY),
     equipment: [],
+    dairy: normalizeDairy(null),
     ledger: [],
   };
 }
@@ -4040,6 +4476,7 @@ function normalizeState(raw) {
       defaultBushels: Math.max(1, Math.round(Number(f.defaultBushels) || DEFAULT_BUSHELS)),
       bins,
       equipment: Array.isArray(f.equipment) ? f.equipment : [],
+      dairy: normalizeDairy(f.dairy),
       ledger: Array.isArray(f.ledger) ? f.ledger : [],
     };
     rebalanceOverflowBins(farm);
@@ -4753,6 +5190,224 @@ function emptyBin(state, farmId, binId) {
   bin.cropId = null;
   return { ok: true, state: next };
 }
+function sellLogs(state, farmId, { count, pricePerLog, dateStr, note = '' }) {
+  const qty = Math.round(Number(count));
+  const price = round2(Number(pricePerLog));
+  if (!Number.isFinite(qty) || qty <= 0) {
+    return { ok: false, state, error: 'Number of logs must be at least 1.' };
+  }
+  if (!Number.isFinite(price) || price <= 0) {
+    return { ok: false, state, error: 'Log price must be greater than $0.' };
+  }
+  const next = cloneState(state);
+  const farm = findFarm(next, farmId);
+  if (!farm) return { ok: false, state, error: 'Farm not found.' };
+
+  const payout = round2(qty * price);
+  farm.cash = round2(farm.cash + payout);
+
+  const entry = {
+    id: makeId('entry'),
+    type: 'logs_sell',
+    dateStr: dateStr || getLocalDateStr(),
+    createdAt: new Date().toISOString(),
+    count: qty,
+    unitPrice: price,
+    amount: payout,
+    category: 'Timber Logs',
+    note: String(note || '').trim(),
+  };
+  farm.ledger.unshift(entry);
+  return { ok: true, state: next, entry };
+}
+function sellBeefCows(state, farmId, { count, pricePerCow, dateStr, note = '' }) {
+  const qty = Math.round(Number(count));
+  const price = round2(Number(pricePerCow));
+  if (!Number.isFinite(qty) || qty <= 0) {
+    return { ok: false, state, error: 'Number of beef cows must be at least 1.' };
+  }
+  if (!Number.isFinite(price) || price <= 0) {
+    return { ok: false, state, error: 'Beef cow price must be greater than $0.' };
+  }
+  const next = cloneState(state);
+  const farm = findFarm(next, farmId);
+  if (!farm) return { ok: false, state, error: 'Farm not found.' };
+
+  const payout = round2(qty * price);
+  farm.cash = round2(farm.cash + payout);
+
+  const entry = {
+    id: makeId('entry'),
+    type: 'beef_sell',
+    dateStr: dateStr || getLocalDateStr(),
+    createdAt: new Date().toISOString(),
+    count: qty,
+    unitPrice: price,
+    amount: payout,
+    category: 'Beef Cows',
+    note: String(note || '').trim(),
+  };
+  farm.ledger.unshift(entry);
+  return { ok: true, state: next, entry };
+}
+function updateDairyConfig(state, farmId, { enabled, cows, monthlyRatePerCow, currentMonth }) {
+  const next = cloneState(state);
+  const farm = findFarm(next, farmId);
+  if (!farm) return { ok: false, state, error: 'Farm not found.' };
+
+  farm.dairy = normalizeDairy(farm.dairy);
+  if (typeof enabled === 'boolean') {
+    const wasEnabled = farm.dairy.enabled;
+    farm.dairy.enabled = enabled;
+    if (enabled && (!wasEnabled || !farm.dairy.lastPaidMonth) && !farm.dairy.lastPaidMonth) {
+      farm.dairy.lastPaidMonth = currentMonth || getMonthKey();
+    }
+  }
+  if (cows !== undefined) {
+    const parsedCows = Math.round(Number(cows));
+    if (!Number.isFinite(parsedCows) || parsedCows < 0) {
+      return { ok: false, state, error: 'Dairy cow count must be 0 or more.' };
+    }
+    farm.dairy.cows = parsedCows;
+  }
+  if (monthlyRatePerCow !== undefined) {
+    const parsedRate = round2(Number(monthlyRatePerCow));
+    if (!Number.isFinite(parsedRate) || parsedRate <= 0) {
+      return { ok: false, state, error: 'Monthly milk income per cow must be greater than $0.' };
+    }
+    farm.dairy.monthlyRatePerCow = parsedRate;
+  }
+
+  return { ok: true, state: next, dairy: farm.dairy };
+}
+function collectDairyMilk(state, farmId, { dateStr, monthKey, note = '', auto = false } = {}) {
+  const next = cloneState(state);
+  const farm = findFarm(next, farmId);
+  if (!farm) return { ok: false, state, error: 'Farm not found.' };
+
+  farm.dairy = normalizeDairy(farm.dairy);
+  if (!farm.dairy.enabled || farm.dairy.cows <= 0) {
+    return { ok: false, state, error: 'Enable dairy cows and add at least 1 cow first.' };
+  }
+
+  const targetDate = dateStr || getLocalDateStr();
+  const targetMonth = monthKey || getMonthKey(targetDate);
+  const cows = farm.dairy.cows;
+  const rate = farm.dairy.monthlyRatePerCow;
+  const payout = round2(cows * rate);
+  const prevLastPaidMonth = farm.dairy.lastPaidMonth;
+
+  farm.cash = round2(farm.cash + payout);
+  farm.dairy.lastPaidMonth = targetMonth;
+
+  const entry = {
+    id: makeId('entry'),
+    type: 'dairy_milk',
+    dateStr: targetDate,
+    createdAt: new Date().toISOString(),
+    monthKey: targetMonth,
+    prevLastPaidMonth,
+    cows,
+    monthlyRatePerCow: rate,
+    auto: Boolean(auto),
+    amount: payout,
+    category: auto ? 'Auto Milk Cheque' : 'Monthly Milk Cheque',
+    note: String(note || '').trim(),
+  };
+  farm.ledger.unshift(entry);
+  return { ok: true, state: next, entry };
+}
+function processAutoDairyPayouts(state, dateStr = getLocalDateStr()) {
+  const currentMonth = getMonthKey(dateStr);
+  let next = cloneState(state);
+  const paid = [];
+
+  for (let i = 0; i < next.farms.length; i++) {
+    const farm = next.farms[i];
+    farm.dairy = normalizeDairy(farm.dairy);
+    if (!farm.dairy.enabled || farm.dairy.cows <= 0) continue;
+
+    if (!farm.dairy.lastPaidMonth) {
+      farm.dairy.lastPaidMonth = currentMonth;
+      continue;
+    }
+
+    const elapsed = listElapsedMonths(farm.dairy.lastPaidMonth, currentMonth);
+    for (const mKey of elapsed) {
+      const res = collectDairyMilk(next, farm.id, {
+        dateStr,
+        monthKey: mKey,
+        note: `Automatic monthly payout (${mKey})`,
+        auto: true,
+      });
+      if (res.ok) {
+        next = res.state;
+        paid.push({
+          farmId: farm.id,
+          farmName: farm.name,
+          monthKey: mKey,
+          cows: res.entry.cows,
+          amount: res.entry.amount,
+        });
+      }
+    }
+  }
+
+  return { state: next, paid };
+}
+function sellDairyCows(
+  state,
+  farmId,
+  { count, cowPrice, includeQuota = true, quotaPerCow = 1, quotaPricePerKg = 35000, dateStr, note = '' }
+) {
+  const qty = Math.round(Number(count));
+  const cPrice = round2(Number(cowPrice));
+  const qPerCow = Number(quotaPerCow) > 0 ? Number(quotaPerCow) : 1;
+  const qPrice = round2(Number(quotaPricePerKg) || 0);
+
+  if (!Number.isFinite(qty) || qty <= 0) {
+    return { ok: false, state, error: 'Number of dairy cows must be at least 1.' };
+  }
+  if (!Number.isFinite(cPrice) || cPrice <= 0) {
+    return { ok: false, state, error: 'Dairy cow price must be greater than $0.' };
+  }
+
+  const next = cloneState(state);
+  const farm = findFarm(next, farmId);
+  if (!farm) return { ok: false, state, error: 'Farm not found.' };
+
+  farm.dairy = normalizeDairy(farm.dairy);
+  const cowsDeducted = Math.min(qty, farm.dairy.cows);
+  farm.dairy.cows = Math.max(0, farm.dairy.cows - cowsDeducted);
+
+  const cowTotal = round2(qty * cPrice);
+  const quotaIncluded = Boolean(includeQuota);
+  const quotaKg = quotaIncluded ? round2(qty * qPerCow) : 0;
+  const quotaTotal = quotaIncluded ? round2(quotaKg * qPrice) : 0;
+  const payout = round2(cowTotal + quotaTotal);
+
+  farm.cash = round2(farm.cash + payout);
+
+  const entry = {
+    id: makeId('entry'),
+    type: 'dairy_sell',
+    dateStr: dateStr || getLocalDateStr(),
+    createdAt: new Date().toISOString(),
+    count: qty,
+    cowsDeducted,
+    cowPrice: cPrice,
+    cowTotal,
+    includeQuota: quotaIncluded,
+    quotaKg,
+    quotaPricePerKg: quotaIncluded ? qPrice : 0,
+    quotaTotal,
+    amount: payout,
+    category: quotaIncluded ? 'Dairy Cows + Quota' : 'Dairy Cows Sold',
+    note: String(note || '').trim(),
+  };
+  farm.ledger.unshift(entry);
+  return { ok: true, state: next, entry };
+}
 function deleteLedgerEntry(state, farmId, entryId) {
   const next = cloneState(state);
   const farm = findFarm(next, farmId);
@@ -4765,7 +5420,23 @@ function deleteLedgerEntry(state, farmId, entryId) {
   switch (entry.type) {
     case 'elevator':
     case 'cash_set':
+    case 'logs_sell':
+    case 'beef_sell':
       farm.cash = round2(farm.cash - (Number(entry.amount) || 0));
+      break;
+
+    case 'dairy_milk':
+      farm.cash = round2(farm.cash - (Number(entry.amount) || 0));
+      farm.dairy = normalizeDairy(farm.dairy);
+      if (farm.dairy.lastPaidMonth === entry.monthKey) {
+        farm.dairy.lastPaidMonth = entry.prevLastPaidMonth || null;
+      }
+      break;
+
+    case 'dairy_sell':
+      farm.cash = round2(farm.cash - (Number(entry.amount) || 0));
+      farm.dairy = normalizeDairy(farm.dairy);
+      farm.dairy.cows = Math.max(0, farm.dairy.cows + (Number(entry.cowsDeducted) || 0));
       break;
 
     case 'equip_spend':
@@ -4948,11 +5619,25 @@ const CATEGORIES = {
 };
 
 let startupOverflowMoves = [];
+let startupAutoDairyPaid = [];
 let appState = loadState();
 let todayStr = getLocalDateStr();
 let dailyPrices = getDailyPrices(todayStr);
+let dailyCommodities = getDailyCommodityPrices(todayStr);
 let priceHistory = getPriceHistory(todayStr, 14);
 let dailyListings = getDailyEquipmentListings(todayStr);
+{
+  const autoRes = processAutoDairyPayouts(appState, todayStr);
+  if (autoRes.paid.length > 0) {
+    startupAutoDairyPaid = autoRes.paid;
+    appState = autoRes.state;
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+    } catch {
+      // Ignore storage error
+    }
+  }
+}
 
 let activeTab = 'elevator';
 let selectedCropId = 'soybeans';
@@ -5226,10 +5911,17 @@ function refreshMarketIfNewDay() {
   if (nowStr !== todayStr) {
     todayStr = nowStr;
     dailyPrices = getDailyPrices(todayStr);
+    dailyCommodities = getDailyCommodityPrices(todayStr);
     priceHistory = getPriceHistory(todayStr, 14);
     dailyListings = getDailyEquipmentListings(todayStr);
+    const autoRes = processAutoDairyPayouts(appState, todayStr);
+    if (autoRes.paid.length > 0) {
+      saveState(autoRes.state);
+      const total = autoRes.paid.reduce((s, p) => s + p.amount, 0);
+      showToast(`Monthly milk cheque auto-paid: +${fmtMoney(total)} (${autoRes.paid.length} payout${autoRes.paid.length === 1 ? '' : 's'})!`);
+    }
     renderAll();
-    showToast(`New day! Grain prices and today's equipment sales updated for ${formatReadableDate(todayStr)}.`);
+    showToast(`New day! Grain, livestock, log prices, and equipment sales updated for ${formatReadableDate(todayStr)}.`);
   }
 }
 
@@ -5263,6 +5955,13 @@ function renderHeader() {
 
   const binBadge = document.getElementById('tabBinBadge');
   if (binBadge) binBadge.textContent = String(farm.bins.length);
+
+  const dairyBadge = document.getElementById('tabDairyBadge');
+  if (dairyBadge) {
+    const dairyCows = farm.dairy?.enabled ? Number(farm.dairy.cows) || 0 : 0;
+    dairyBadge.textContent = String(dairyCows);
+    dairyBadge.classList.toggle('hidden', dairyCows <= 0);
+  }
 
   const equipBadge = document.getElementById('tabEquipBadge');
   if (equipBadge) equipBadge.textContent = String((farm.equipment || []).length);
@@ -5547,6 +6246,132 @@ function renderBinsTab() {
   }).join('');
 }
 
+function updateLogsPreview() {
+  const qty = Math.max(0, Math.round(Number(document.getElementById('logsCount')?.value) || 0));
+  const price = dailyCommodities.logs.price;
+  const sub = document.getElementById('logsPreviewSub');
+  const amt = document.getElementById('logsPreviewAmount');
+  if (sub) sub.textContent = `${qty.toLocaleString()} log${qty === 1 ? '' : 's'} @ $${price.toFixed(2)}/log`;
+  if (amt) amt.textContent = fmtMoney(qty * price, true);
+  document.querySelectorAll('[data-logs-qty]').forEach((c) => {
+    c.classList.toggle('active', Number(c.dataset.logsQty) === qty);
+  });
+}
+
+function updateBeefPreview() {
+  const qty = Math.max(0, Math.round(Number(document.getElementById('beefCount')?.value) || 0));
+  const price = dailyCommodities.beef.price;
+  const sub = document.getElementById('beefPreviewSub');
+  const amt = document.getElementById('beefPreviewAmount');
+  if (sub) sub.textContent = `${qty.toLocaleString()} cow${qty === 1 ? '' : 's'} @ ${fmtMoney(price)}/cow`;
+  if (amt) amt.textContent = fmtMoney(qty * price, true);
+  document.querySelectorAll('[data-beef-qty]').forEach((c) => {
+    c.classList.toggle('active', Number(c.dataset.beefQty) === qty);
+  });
+}
+
+function updateSellDairyPreview() {
+  const farm = getActiveFarm(appState);
+  const qty = Math.max(0, Math.round(Number(document.getElementById('sellDairyCount')?.value) || 0));
+  const includeQuota = Boolean(document.getElementById('sellDairyIncludeQuota')?.checked);
+  const cowPrice = dailyCommodities.dairyCow.price;
+  const quotaPrice = dailyCommodities.dairyQuota.price;
+  const cowTotal = qty * cowPrice;
+  const quotaTotal = includeQuota ? qty * quotaPrice : 0;
+  const total = cowTotal + quotaTotal;
+
+  const bd = document.getElementById('sellDairyBreakdown');
+  if (bd) {
+    bd.innerHTML = includeQuota
+      ? `<span>${qty} cow${qty === 1 ? '' : 's'} × ${fmtMoneyShort(cowPrice)} = <strong>${fmtMoneyShort(cowTotal)}</strong></span>
+         <span>${qty} kg/day quota × ${fmtMoneyShort(quotaPrice)} = <strong>${fmtMoneyShort(quotaTotal)}</strong></span>`
+      : `<span>${qty} cow${qty === 1 ? '' : 's'} × ${fmtMoneyShort(cowPrice)} = <strong>${fmtMoneyShort(cowTotal)}</strong></span>
+         <span>Quota not included ($0)</span>`;
+  }
+  const amt = document.getElementById('sellDairyPreviewAmount');
+  if (amt) amt.textContent = fmtMoney(total, true);
+  const btn = document.getElementById('btnSellDairy');
+  if (btn) btn.textContent = includeQuota ? 'Sell Dairy Cows & Quota' : 'Sell Dairy Cows Only';
+
+  const ownedCows = farm.dairy?.cows || 0;
+  document.querySelectorAll('[data-dairy-sell-qty]').forEach((c) => {
+    if (c.dataset.dairySellQty === 'all') {
+      c.classList.toggle('active', ownedCows > 0 && qty === ownedCows);
+    } else {
+      c.classList.toggle('active', Number(c.dataset.dairySellQty) === qty);
+    }
+  });
+}
+
+function renderLivestockTab() {
+  const farm = getActiveFarm(appState);
+  const grid = document.getElementById('commodityBoardGrid');
+  if (grid) {
+    grid.innerHTML = COMMODITIES.map((cfg) => {
+      const info = dailyCommodities[cfg.id];
+      const isUp = info.delta >= 0;
+      const arrow = isUp ? '▲' : '▼';
+      const deltaText = info.delta < 0
+        ? `-${fmtMoneyShort(Math.abs(info.delta))}`
+        : `${info.delta > 0 ? '+' : ''}${fmtMoneyShort(info.delta)}`;
+      const baseNote = cfg.multiplier > 1
+        ? `${fmtMoneyShort(cfg.realAvg)} avg × ${cfg.multiplier} = ${fmtMoneyShort(cfg.basePrice)} base`
+        : `Avg ≈ ${fmtMoneyShort(cfg.basePrice)}/${cfg.unit}`;
+
+      return `
+        <div class="crop-card">
+          <div class="crop-card-top">
+            <div>
+              <div class="crop-name">${esc(cfg.name)}</div>
+              <div class="crop-base">${esc(baseNote)}</div>
+            </div>
+            <span class="signal-badge signal-${info.signal}">${info.signal}</span>
+          </div>
+          <div class="crop-price-row">
+            <div class="crop-price">${fmtMoneyShort(info.price)}<small>/${esc(cfg.unit)}</small></div>
+            <div class="delta ${isUp ? 'up' : 'down'}">${deltaText} ${arrow}</div>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  updateLogsPreview();
+  updateBeefPreview();
+
+  const dairy = farm.dairy || { enabled: false, cows: 0, monthlyRatePerCow: 1500, lastPaidMonth: null };
+  const farmNameLbl = document.getElementById('dairyFarmNameLabel');
+  if (farmNameLbl) farmNameLbl.textContent = farm.name;
+  const toggle = document.getElementById('dairyEnabledToggle');
+  if (toggle) toggle.checked = Boolean(dairy.enabled);
+
+  document.getElementById('dairyOffNotice')?.classList.toggle('hidden', Boolean(dairy.enabled));
+  document.getElementById('dairyOnContent')?.classList.toggle('hidden', !dairy.enabled);
+
+  if (dairy.enabled) {
+    const monthly = dairy.cows * dairy.monthlyRatePerCow;
+    const herdEl = document.getElementById('dairyHerdKpi');
+    if (herdEl) herdEl.textContent = String(dairy.cows);
+    const moEl = document.getElementById('dairyMonthlyKpi');
+    if (moEl) moEl.textContent = fmtMoneyShort(monthly);
+    const lpEl = document.getElementById('dairyLastPaidKpi');
+    if (lpEl) lpEl.textContent = dairy.lastPaidMonth || 'Not yet';
+
+    const cowsInput = document.getElementById('dairyCowsInput');
+    if (cowsInput && document.activeElement !== cowsInput) cowsInput.value = String(dairy.cows);
+    const rateInput = document.getElementById('dairyMonthlyRateInput');
+    if (rateInput && document.activeElement !== rateInput) rateInput.value = String(dairy.monthlyRatePerCow);
+
+    const collectBtn = document.getElementById('btnCollectMilk');
+    if (collectBtn) {
+      collectBtn.disabled = dairy.cows <= 0;
+      collectBtn.textContent = `Collect Monthly Milk Cheque (+${fmtMoney(monthly)})`;
+    }
+
+    updateSellDairyPreview();
+  }
+}
+
 function renderBankTab() {
   const farm = getActiveFarm(appState);
   document.getElementById('bankBalanceBadge').textContent = fmtMoney(farm.cash);
@@ -5587,6 +6412,7 @@ function renderBankTab() {
     if (ledgerFilter === 'all') return true;
     if (ledgerFilter === 'elevator') return e.type === 'elevator' || e.type === 'bin_sell';
     if (ledgerFilter === 'bins') return e.type === 'bin_in' || e.type === 'bin_sell';
+    if (ledgerFilter === 'livestock') return e.type === 'logs_sell' || e.type === 'beef_sell' || e.type === 'dairy_milk' || e.type === 'dairy_sell';
     if (ledgerFilter === 'money') return e.type === 'equip_add' || e.type === 'equip_spend' || e.type === 'cash_set';
     return true;
   });
@@ -5619,6 +6445,37 @@ function renderBankTab() {
       details = `${fmtBu(e.bushels)} bu ${cropName} → ${e.binName || 'Bin'}`;
       if (e.note) details += ` — ${e.note}`;
       amtText = '$0.00 (Stored)';
+    } else if (e.type === 'logs_sell') {
+      badgeClass = 'badge badge-green';
+      typeLabel = 'Timber Logs';
+      details = `${Number(e.count || 0).toLocaleString()} logs @ $${Number(e.unitPrice || 0).toFixed(2)}/log`;
+      if (e.note) details += ` — ${e.note}`;
+      amtText = fmtMoney(e.amount, true);
+      amtClass = 'accent-green';
+    } else if (e.type === 'beef_sell') {
+      badgeClass = 'badge badge-green';
+      typeLabel = 'Beef Cows';
+      details = `${Number(e.count || 0).toLocaleString()} cow${e.count === 1 ? '' : 's'} @ ${fmtMoney(e.unitPrice)}/cow`;
+      if (e.note) details += ` — ${e.note}`;
+      amtText = fmtMoney(e.amount, true);
+      amtClass = 'accent-green';
+    } else if (e.type === 'dairy_milk') {
+      badgeClass = 'badge badge-green';
+      typeLabel = e.auto ? 'Auto Milk Cheque' : 'Milk Cheque';
+      details = `${e.cows} dairy cow${e.cows === 1 ? '' : 's'} × ${fmtMoneyShort(e.monthlyRatePerCow)}/mo (${e.monthKey || e.dateStr})`;
+      if (e.note) details += ` — ${e.note}`;
+      amtText = fmtMoney(e.amount, true);
+      amtClass = 'accent-green';
+    } else if (e.type === 'dairy_sell') {
+      badgeClass = 'badge badge-green';
+      typeLabel = e.includeQuota ? 'Dairy + Quota' : 'Dairy Cows';
+      details = `${e.count} cow${e.count === 1 ? '' : 's'} (${fmtMoneyShort(e.cowTotal)})`;
+      if (e.includeQuota) {
+        details += ` + ${e.quotaKg} kg/day quota (${fmtMoneyShort(e.quotaTotal)})`;
+      }
+      if (e.note) details += ` — ${e.note}`;
+      amtText = fmtMoney(e.amount, true);
+      amtClass = 'accent-green';
     } else if (e.type === 'equip_add') {
       badgeClass = 'badge badge-green';
       details = e.note || e.category || 'Added money';
@@ -5870,6 +6727,7 @@ function renderAll() {
   renderDispatchForm();
   renderSummaryAndBreakdown();
   renderBinsTab();
+  renderLivestockTab();
   renderEquipmentTab();
   renderBankTab();
 }
@@ -5885,6 +6743,7 @@ function switchTab(tabId) {
     p.classList.toggle('active', p.id === `tab-${tabId}`);
   });
   if (tabId === 'bins') renderBinsTab();
+  if (tabId === 'livestock') renderLivestockTab();
   if (tabId === 'equipment') renderEquipmentTab();
   if (tabId === 'bank') renderBankTab();
 }
@@ -6181,6 +7040,159 @@ function wireEvents() {
     closeModal('editBinModal');
     renderAll();
     showToast('Bin updated.');
+  });
+
+  // Logs & Livestock Tab Events
+  document.getElementById('logsCount')?.addEventListener('input', updateLogsPreview);
+  document.querySelectorAll('[data-logs-qty]').forEach((chip) => {
+    chip.addEventListener('click', () => {
+      document.getElementById('logsCount').value = chip.dataset.logsQty;
+      updateLogsPreview();
+    });
+  });
+  document.getElementById('logsForm')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const farm = getActiveFarm(appState);
+    const count = Number(document.getElementById('logsCount').value);
+    const note = document.getElementById('logsNote').value;
+    const res = sellLogs(appState, farm.id, {
+      count,
+      pricePerLog: dailyCommodities.logs.price,
+      dateStr: todayStr,
+      note,
+    });
+    if (!res.ok) {
+      showToast(res.error, true);
+      return;
+    }
+    saveState(res.state);
+    document.getElementById('logsNote').value = '';
+    renderAll();
+    showToast(`Sold ${res.entry.count} logs for +${fmtMoney(res.entry.amount)}!`);
+  });
+
+  document.getElementById('beefCount')?.addEventListener('input', updateBeefPreview);
+  document.querySelectorAll('[data-beef-qty]').forEach((chip) => {
+    chip.addEventListener('click', () => {
+      document.getElementById('beefCount').value = chip.dataset.beefQty;
+      updateBeefPreview();
+    });
+  });
+  document.getElementById('beefForm')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const farm = getActiveFarm(appState);
+    const count = Number(document.getElementById('beefCount').value);
+    const note = document.getElementById('beefNote').value;
+    const res = sellBeefCows(appState, farm.id, {
+      count,
+      pricePerCow: dailyCommodities.beef.price,
+      dateStr: todayStr,
+      note,
+    });
+    if (!res.ok) {
+      showToast(res.error, true);
+      return;
+    }
+    saveState(res.state);
+    document.getElementById('beefNote').value = '';
+    renderAll();
+    showToast(`Sold ${res.entry.count} beef cow${res.entry.count === 1 ? '' : 's'} for +${fmtMoney(res.entry.amount)}!`);
+  });
+
+  document.getElementById('dairyEnabledToggle')?.addEventListener('change', (e) => {
+    const farm = getActiveFarm(appState);
+    const res = updateDairyConfig(appState, farm.id, {
+      enabled: e.target.checked,
+      currentMonth: getMonthKey(todayStr),
+    });
+    if (!res.ok) {
+      showToast(res.error, true);
+      return;
+    }
+    saveState(res.state);
+    renderAll();
+    showToast(e.target.checked ? `Dairy cows enabled for ${farm.name}!` : `Dairy cows disabled for ${farm.name}.`);
+  });
+
+  document.getElementById('btnDairyAdd5')?.addEventListener('click', () => {
+    const inp = document.getElementById('dairyCowsInput');
+    inp.value = String((Number(inp.value) || 0) + 5);
+  });
+  document.getElementById('btnDairyAdd10')?.addEventListener('click', () => {
+    const inp = document.getElementById('dairyCowsInput');
+    inp.value = String((Number(inp.value) || 0) + 10);
+  });
+
+  document.getElementById('dairyConfigForm')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const farm = getActiveFarm(appState);
+    const res = updateDairyConfig(appState, farm.id, {
+      enabled: true,
+      cows: document.getElementById('dairyCowsInput').value,
+      monthlyRatePerCow: document.getElementById('dairyMonthlyRateInput').value,
+      currentMonth: getMonthKey(todayStr),
+    });
+    if (!res.ok) {
+      showToast(res.error, true);
+      return;
+    }
+    saveState(res.state);
+    renderAll();
+    showToast(`Saved dairy herd: ${res.dairy.cows} cows @ ${fmtMoneyShort(res.dairy.monthlyRatePerCow)}/mo.`);
+  });
+
+  document.getElementById('btnCollectMilk')?.addEventListener('click', () => {
+    const farm = getActiveFarm(appState);
+    const res = collectDairyMilk(appState, farm.id, {
+      dateStr: todayStr,
+      monthKey: getMonthKey(todayStr),
+    });
+    if (!res.ok) {
+      showToast(res.error, true);
+      return;
+    }
+    saveState(res.state);
+    renderAll();
+    showToast(`Collected milk cheque: +${fmtMoney(res.entry.amount)} for ${res.entry.cows} cows!`);
+  });
+
+  document.getElementById('sellDairyCount')?.addEventListener('input', updateSellDairyPreview);
+  document.getElementById('sellDairyIncludeQuota')?.addEventListener('change', updateSellDairyPreview);
+  document.querySelectorAll('[data-dairy-sell-qty]').forEach((chip) => {
+    chip.addEventListener('click', () => {
+      const farm = getActiveFarm(appState);
+      const val = chip.dataset.dairySellQty === 'all'
+        ? Math.max(1, farm.dairy?.cows || 0)
+        : Number(chip.dataset.dairySellQty);
+      document.getElementById('sellDairyCount').value = String(val);
+      updateSellDairyPreview();
+    });
+  });
+
+  document.getElementById('sellDairyForm')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const farm = getActiveFarm(appState);
+    const count = Number(document.getElementById('sellDairyCount').value);
+    const includeQuota = Boolean(document.getElementById('sellDairyIncludeQuota').checked);
+    const note = document.getElementById('sellDairyNote').value;
+    const res = sellDairyCows(appState, farm.id, {
+      count,
+      cowPrice: dailyCommodities.dairyCow.price,
+      includeQuota,
+      quotaPerCow: 1,
+      quotaPricePerKg: dailyCommodities.dairyQuota.price,
+      dateStr: todayStr,
+      note,
+    });
+    if (!res.ok) {
+      showToast(res.error, true);
+      return;
+    }
+    saveState(res.state);
+    document.getElementById('sellDairyNote').value = '';
+    renderAll();
+    const qText = res.entry.includeQuota ? ` + ${res.entry.quotaKg} kg/day quota` : '';
+    showToast(`Sold ${res.entry.count} dairy cow${res.entry.count === 1 ? '' : 's'}${qText} for +${fmtMoney(res.entry.amount)}!`);
   });
 
   // Equipment Market (MarketBook-style)
@@ -6636,6 +7648,11 @@ function init() {
   renderAll();
   updateCountdown();
   setInterval(updateCountdown, 1000);
+  if (startupAutoDairyPaid.length > 0) {
+    const total = startupAutoDairyPaid.reduce((s, p) => s + p.amount, 0);
+    startupAutoDairyPaid = [];
+    showToast(`Auto-paid monthly dairy milk cheque: +${fmtMoney(total)}!`);
+  }
   if (startupOverflowMoves.length > 0) {
     const summary = startupOverflowMoves
       .map((m) => `${fmtBu(m.bushels)} bu${m.cropId && CROP_MAP[m.cropId] ? ` ${CROP_MAP[m.cropId].name}` : ''} from ${m.fromBinName} → ${m.toBinName}`)

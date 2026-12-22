@@ -5,8 +5,15 @@ import {
   PRICE_MULTIPLIER,
   CROPS,
   CROP_MAP,
+  COMMODITIES,
+  LOGS_MULTIPLIER,
+  BEEF_MULTIPLIER,
+  DEFAULT_DAIRY_MONTHLY_PER_COW,
   addDays,
   getDailyPrices,
+  getDailyCommodityPrices,
+  getMonthKey,
+  listElapsedMonths,
   getPriceHistory,
   msUntilNextDay,
 } from './market.js';
@@ -42,6 +49,12 @@ import {
   logElevatorLoad,
   logHomeBinLoad,
   sellFromBin,
+  sellLogs,
+  sellBeefCows,
+  updateDairyConfig,
+  collectDairyMilk,
+  processAutoDairyPayouts,
+  sellDairyCows,
   deleteLedgerEntry,
   getFarmStats,
   hashPasscode,
@@ -524,4 +537,134 @@ test('buyEquipment, sellEquipment, undo, and cross-day persistence work cleanly'
   state = res.state;
   assert.equal(state.farms[0].cash, 500000);
   assert.equal(state.farms[0].equipment.length, 0);
+});
+
+test('commodity daily prices (logs 2x, beef 2x, dairy cows & quota) are deterministic and shift daily', () => {
+  assert.equal(LOGS_MULTIPLIER, 2);
+  assert.equal(BEEF_MULTIPLIER, 2);
+  assert.equal(DEFAULT_DAIRY_MONTHLY_PER_COW, 1500);
+  assert.equal(COMMODITIES.length, 4);
+
+  const day1A = getDailyCommodityPrices('2026-12-22');
+  const day1B = getDailyCommodityPrices('2026-12-22');
+  assert.deepEqual(day1A, day1B);
+
+  assert.equal(day1A.logs.basePrice, 130);
+  assert.equal(day1A.beef.basePrice, 6000);
+  assert.equal(day1A.dairyCow.basePrice, 3200);
+  assert.equal(day1A.dairyQuota.basePrice, 35000);
+
+  let prev = getDailyCommodityPrices(addDays('2026-12-01', -1));
+  for (let i = 0; i < 14; i++) {
+    const today = getDailyCommodityPrices(addDays('2026-12-01', i));
+    for (const cfg of COMMODITIES) {
+      const p = today[cfg.id].price;
+      assert.ok(p >= cfg.basePrice * cfg.minRatio - cfg.step && p <= cfg.basePrice * cfg.maxRatio + cfg.step);
+      assert.notEqual(p, prev[cfg.id].price, `${cfg.id} should change day to day`);
+    }
+    prev = today;
+  }
+
+  assert.deepEqual(listElapsedMonths('2026-10', '2026-12'), ['2026-11', '2026-12']);
+  assert.deepEqual(listElapsedMonths('2026-12', '2026-12'), []);
+});
+
+test('sellLogs, sellBeefCows, dairy monthly payouts, dairy quota sales, and undo work cleanly', () => {
+  // Legacy farm without dairy field normalizes safely
+  const legacyRaw = {
+    version: 1,
+    activeFarmId: 'farm-1',
+    farms: [{ id: 'farm-1', name: 'Old Farm', cash: 10000, bins: [], equipment: [], ledger: [] }],
+  };
+  let state = normalizeState(legacyRaw);
+  assert.deepEqual(state.farms[0].dairy, {
+    enabled: false,
+    cows: 0,
+    monthlyRatePerCow: 1500,
+    lastPaidMonth: null,
+  });
+
+  // Sell logs & undo
+  let res = sellLogs(state, 'farm-1', { count: 20, pricePerLog: 130, dateStr: '2026-12-22', note: 'Spruce' });
+  assert.equal(res.ok, true);
+  assert.equal(res.state.farms[0].cash, 12600);
+  const logsUndo = deleteLedgerEntry(res.state, 'farm-1', res.entry.id);
+  assert.equal(logsUndo.state.farms[0].cash, 10000);
+  state = res.state;
+
+  // Sell beef cows & undo
+  res = sellBeefCows(state, 'farm-1', { count: 5, pricePerCow: 6000, dateStr: '2026-12-22', note: 'Steers' });
+  assert.equal(res.ok, true);
+  assert.equal(res.state.farms[0].cash, 42600);
+  const beefUndo = deleteLedgerEntry(res.state, 'farm-1', res.entry.id);
+  assert.equal(beefUndo.state.farms[0].cash, 12600);
+  state = res.state;
+
+  // Enable dairy cows (20 cows @ $1,500/mo starting Oct 2026) -> no immediate auto payout
+  res = updateDairyConfig(state, 'farm-1', {
+    enabled: true,
+    cows: 20,
+    monthlyRatePerCow: 1500,
+    currentMonth: '2026-10',
+  });
+  assert.equal(res.ok, true);
+  state = res.state;
+  assert.equal(state.farms[0].dairy.lastPaidMonth, '2026-10');
+
+  let auto = processAutoDairyPayouts(state, '2026-10-25');
+  assert.equal(auto.paid.length, 0);
+
+  // Advance to Dec 2026 -> 2 elapsed months auto-paid (Nov + Dec = $60,000)
+  auto = processAutoDairyPayouts(state, '2026-12-22');
+  assert.equal(auto.paid.length, 2);
+  assert.equal(auto.state.farms[0].cash, 42600 + 60000);
+  assert.equal(auto.state.farms[0].dairy.lastPaidMonth, '2026-12');
+  state = auto.state;
+
+  // Second run in same month is idempotent
+  const auto2 = processAutoDairyPayouts(state, '2026-12-28');
+  assert.equal(auto2.paid.length, 0);
+
+  // Manual collect milk cheque + undo restores prevLastPaidMonth
+  res = collectDairyMilk(state, 'farm-1', { dateStr: '2026-12-22', monthKey: '2027-01' });
+  assert.equal(res.ok, true);
+  assert.equal(res.state.farms[0].cash, 102600 + 30000);
+  const milkUndo = deleteLedgerEntry(res.state, 'farm-1', res.entry.id);
+  assert.equal(milkUndo.state.farms[0].cash, 102600);
+  assert.equal(milkUndo.state.farms[0].dairy.lastPaidMonth, '2026-12');
+
+  // Sell 2 dairy cows WITH quota
+  res = sellDairyCows(state, 'farm-1', {
+    count: 2,
+    cowPrice: 3200,
+    includeQuota: true,
+    quotaPerCow: 1,
+    quotaPricePerKg: 35000,
+    dateStr: '2026-12-22',
+  });
+  assert.equal(res.ok, true);
+  assert.equal(res.entry.cowTotal, 6400);
+  assert.equal(res.entry.quotaTotal, 70000);
+  assert.equal(res.entry.amount, 76400);
+  assert.equal(res.state.farms[0].dairy.cows, 18);
+  assert.equal(res.state.farms[0].cash, 102600 + 76400);
+
+  // Undo dairy sale restores both cash and cows
+  const dairyUndo = deleteLedgerEntry(res.state, 'farm-1', res.entry.id);
+  assert.equal(dairyUndo.state.farms[0].dairy.cows, 20);
+  assert.equal(dairyUndo.state.farms[0].cash, 102600);
+
+  // Sell 2 dairy cows WITHOUT quota
+  res = sellDairyCows(state, 'farm-1', {
+    count: 2,
+    cowPrice: 3200,
+    includeQuota: false,
+    quotaPricePerKg: 35000,
+    dateStr: '2026-12-22',
+  });
+  assert.equal(res.ok, true);
+  assert.equal(res.entry.quotaTotal, 0);
+  assert.equal(res.entry.amount, 6400);
+  assert.equal(res.state.farms[0].dairy.cows, 18);
+  assert.equal(getMonthKey('2026-12-22'), '2026-12');
 });

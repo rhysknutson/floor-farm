@@ -1,4 +1,11 @@
-import { CROPS, CROP_MAP, getLocalDateStr } from './market.js';
+import {
+  CROPS,
+  CROP_MAP,
+  DEFAULT_DAIRY_MONTHLY_PER_COW,
+  getLocalDateStr,
+  getMonthKey,
+  listElapsedMonths,
+} from './market.js';
 import { calculateResalePrice } from './equipment.js';
 
 export const DEFAULT_BUSHELS = 1100;
@@ -34,6 +41,23 @@ function createBins(count, capacityBu = DEFAULT_BIN_CAPACITY) {
   return bins;
 }
 
+function normalizeDairy(rawDairy) {
+  const src = rawDairy && typeof rawDairy === 'object' ? rawDairy : {};
+  const rateRaw = Number(src.monthlyRatePerCow);
+  const monthlyRatePerCow = Number.isFinite(rateRaw) && rateRaw > 0
+    ? round2(rateRaw)
+    : DEFAULT_DAIRY_MONTHLY_PER_COW;
+  const lastPaid = typeof src.lastPaidMonth === 'string' && /^\d{4}-\d{2}$/.test(src.lastPaidMonth)
+    ? src.lastPaidMonth
+    : null;
+  return {
+    enabled: Boolean(src.enabled),
+    cows: Math.max(0, Math.round(Number(src.cows) || 0)),
+    monthlyRatePerCow,
+    lastPaidMonth: lastPaid,
+  };
+}
+
 function createFarm(id, name, startingCash = 0, binCount = 4) {
   const clampedBins = Math.min(MAX_BINS, Math.max(MIN_BINS, Math.round(binCount || 4)));
   return {
@@ -43,6 +67,7 @@ function createFarm(id, name, startingCash = 0, binCount = 4) {
     defaultBushels: DEFAULT_BUSHELS,
     bins: createBins(clampedBins, DEFAULT_BIN_CAPACITY),
     equipment: [],
+    dairy: normalizeDairy(null),
     ledger: [],
   };
 }
@@ -82,6 +107,7 @@ export function normalizeState(raw) {
       defaultBushels: Math.max(1, Math.round(Number(f.defaultBushels) || DEFAULT_BUSHELS)),
       bins,
       equipment: Array.isArray(f.equipment) ? f.equipment : [],
+      dairy: normalizeDairy(f.dairy),
       ledger: Array.isArray(f.ledger) ? f.ledger : [],
     };
     rebalanceOverflowBins(farm);
@@ -812,6 +838,230 @@ export function emptyBin(state, farmId, binId) {
   return { ok: true, state: next };
 }
 
+export function sellLogs(state, farmId, { count, pricePerLog, dateStr, note = '' }) {
+  const qty = Math.round(Number(count));
+  const price = round2(Number(pricePerLog));
+  if (!Number.isFinite(qty) || qty <= 0) {
+    return { ok: false, state, error: 'Number of logs must be at least 1.' };
+  }
+  if (!Number.isFinite(price) || price <= 0) {
+    return { ok: false, state, error: 'Log price must be greater than $0.' };
+  }
+  const next = cloneState(state);
+  const farm = findFarm(next, farmId);
+  if (!farm) return { ok: false, state, error: 'Farm not found.' };
+
+  const payout = round2(qty * price);
+  farm.cash = round2(farm.cash + payout);
+
+  const entry = {
+    id: makeId('entry'),
+    type: 'logs_sell',
+    dateStr: dateStr || getLocalDateStr(),
+    createdAt: new Date().toISOString(),
+    count: qty,
+    unitPrice: price,
+    amount: payout,
+    category: 'Timber Logs',
+    note: String(note || '').trim(),
+  };
+  farm.ledger.unshift(entry);
+  return { ok: true, state: next, entry };
+}
+
+export function sellBeefCows(state, farmId, { count, pricePerCow, dateStr, note = '' }) {
+  const qty = Math.round(Number(count));
+  const price = round2(Number(pricePerCow));
+  if (!Number.isFinite(qty) || qty <= 0) {
+    return { ok: false, state, error: 'Number of beef cows must be at least 1.' };
+  }
+  if (!Number.isFinite(price) || price <= 0) {
+    return { ok: false, state, error: 'Beef cow price must be greater than $0.' };
+  }
+  const next = cloneState(state);
+  const farm = findFarm(next, farmId);
+  if (!farm) return { ok: false, state, error: 'Farm not found.' };
+
+  const payout = round2(qty * price);
+  farm.cash = round2(farm.cash + payout);
+
+  const entry = {
+    id: makeId('entry'),
+    type: 'beef_sell',
+    dateStr: dateStr || getLocalDateStr(),
+    createdAt: new Date().toISOString(),
+    count: qty,
+    unitPrice: price,
+    amount: payout,
+    category: 'Beef Cows',
+    note: String(note || '').trim(),
+  };
+  farm.ledger.unshift(entry);
+  return { ok: true, state: next, entry };
+}
+
+export function updateDairyConfig(state, farmId, { enabled, cows, monthlyRatePerCow, currentMonth }) {
+  const next = cloneState(state);
+  const farm = findFarm(next, farmId);
+  if (!farm) return { ok: false, state, error: 'Farm not found.' };
+
+  farm.dairy = normalizeDairy(farm.dairy);
+  if (typeof enabled === 'boolean') {
+    const wasEnabled = farm.dairy.enabled;
+    farm.dairy.enabled = enabled;
+    if (enabled && (!wasEnabled || !farm.dairy.lastPaidMonth) && !farm.dairy.lastPaidMonth) {
+      farm.dairy.lastPaidMonth = currentMonth || getMonthKey();
+    }
+  }
+  if (cows !== undefined) {
+    const parsedCows = Math.round(Number(cows));
+    if (!Number.isFinite(parsedCows) || parsedCows < 0) {
+      return { ok: false, state, error: 'Dairy cow count must be 0 or more.' };
+    }
+    farm.dairy.cows = parsedCows;
+  }
+  if (monthlyRatePerCow !== undefined) {
+    const parsedRate = round2(Number(monthlyRatePerCow));
+    if (!Number.isFinite(parsedRate) || parsedRate <= 0) {
+      return { ok: false, state, error: 'Monthly milk income per cow must be greater than $0.' };
+    }
+    farm.dairy.monthlyRatePerCow = parsedRate;
+  }
+
+  return { ok: true, state: next, dairy: farm.dairy };
+}
+
+export function collectDairyMilk(state, farmId, { dateStr, monthKey, note = '', auto = false } = {}) {
+  const next = cloneState(state);
+  const farm = findFarm(next, farmId);
+  if (!farm) return { ok: false, state, error: 'Farm not found.' };
+
+  farm.dairy = normalizeDairy(farm.dairy);
+  if (!farm.dairy.enabled || farm.dairy.cows <= 0) {
+    return { ok: false, state, error: 'Enable dairy cows and add at least 1 cow first.' };
+  }
+
+  const targetDate = dateStr || getLocalDateStr();
+  const targetMonth = monthKey || getMonthKey(targetDate);
+  const cows = farm.dairy.cows;
+  const rate = farm.dairy.monthlyRatePerCow;
+  const payout = round2(cows * rate);
+  const prevLastPaidMonth = farm.dairy.lastPaidMonth;
+
+  farm.cash = round2(farm.cash + payout);
+  farm.dairy.lastPaidMonth = targetMonth;
+
+  const entry = {
+    id: makeId('entry'),
+    type: 'dairy_milk',
+    dateStr: targetDate,
+    createdAt: new Date().toISOString(),
+    monthKey: targetMonth,
+    prevLastPaidMonth,
+    cows,
+    monthlyRatePerCow: rate,
+    auto: Boolean(auto),
+    amount: payout,
+    category: auto ? 'Auto Milk Cheque' : 'Monthly Milk Cheque',
+    note: String(note || '').trim(),
+  };
+  farm.ledger.unshift(entry);
+  return { ok: true, state: next, entry };
+}
+
+export function processAutoDairyPayouts(state, dateStr = getLocalDateStr()) {
+  const currentMonth = getMonthKey(dateStr);
+  let next = cloneState(state);
+  const paid = [];
+
+  for (let i = 0; i < next.farms.length; i++) {
+    const farm = next.farms[i];
+    farm.dairy = normalizeDairy(farm.dairy);
+    if (!farm.dairy.enabled || farm.dairy.cows <= 0) continue;
+
+    if (!farm.dairy.lastPaidMonth) {
+      farm.dairy.lastPaidMonth = currentMonth;
+      continue;
+    }
+
+    const elapsed = listElapsedMonths(farm.dairy.lastPaidMonth, currentMonth);
+    for (const mKey of elapsed) {
+      const res = collectDairyMilk(next, farm.id, {
+        dateStr,
+        monthKey: mKey,
+        note: `Automatic monthly payout (${mKey})`,
+        auto: true,
+      });
+      if (res.ok) {
+        next = res.state;
+        paid.push({
+          farmId: farm.id,
+          farmName: farm.name,
+          monthKey: mKey,
+          cows: res.entry.cows,
+          amount: res.entry.amount,
+        });
+      }
+    }
+  }
+
+  return { state: next, paid };
+}
+
+export function sellDairyCows(
+  state,
+  farmId,
+  { count, cowPrice, includeQuota = true, quotaPerCow = 1, quotaPricePerKg = 35000, dateStr, note = '' }
+) {
+  const qty = Math.round(Number(count));
+  const cPrice = round2(Number(cowPrice));
+  const qPerCow = Number(quotaPerCow) > 0 ? Number(quotaPerCow) : 1;
+  const qPrice = round2(Number(quotaPricePerKg) || 0);
+
+  if (!Number.isFinite(qty) || qty <= 0) {
+    return { ok: false, state, error: 'Number of dairy cows must be at least 1.' };
+  }
+  if (!Number.isFinite(cPrice) || cPrice <= 0) {
+    return { ok: false, state, error: 'Dairy cow price must be greater than $0.' };
+  }
+
+  const next = cloneState(state);
+  const farm = findFarm(next, farmId);
+  if (!farm) return { ok: false, state, error: 'Farm not found.' };
+
+  farm.dairy = normalizeDairy(farm.dairy);
+  const cowsDeducted = Math.min(qty, farm.dairy.cows);
+  farm.dairy.cows = Math.max(0, farm.dairy.cows - cowsDeducted);
+
+  const cowTotal = round2(qty * cPrice);
+  const quotaIncluded = Boolean(includeQuota);
+  const quotaKg = quotaIncluded ? round2(qty * qPerCow) : 0;
+  const quotaTotal = quotaIncluded ? round2(quotaKg * qPrice) : 0;
+  const payout = round2(cowTotal + quotaTotal);
+
+  farm.cash = round2(farm.cash + payout);
+
+  const entry = {
+    id: makeId('entry'),
+    type: 'dairy_sell',
+    dateStr: dateStr || getLocalDateStr(),
+    createdAt: new Date().toISOString(),
+    count: qty,
+    cowsDeducted,
+    cowPrice: cPrice,
+    cowTotal,
+    includeQuota: quotaIncluded,
+    quotaKg,
+    quotaPricePerKg: quotaIncluded ? qPrice : 0,
+    quotaTotal,
+    amount: payout,
+    category: quotaIncluded ? 'Dairy Cows + Quota' : 'Dairy Cows Sold',
+    note: String(note || '').trim(),
+  };
+  farm.ledger.unshift(entry);
+  return { ok: true, state: next, entry };
+}
+
 export function deleteLedgerEntry(state, farmId, entryId) {
   const next = cloneState(state);
   const farm = findFarm(next, farmId);
@@ -824,7 +1074,23 @@ export function deleteLedgerEntry(state, farmId, entryId) {
   switch (entry.type) {
     case 'elevator':
     case 'cash_set':
+    case 'logs_sell':
+    case 'beef_sell':
       farm.cash = round2(farm.cash - (Number(entry.amount) || 0));
+      break;
+
+    case 'dairy_milk':
+      farm.cash = round2(farm.cash - (Number(entry.amount) || 0));
+      farm.dairy = normalizeDairy(farm.dairy);
+      if (farm.dairy.lastPaidMonth === entry.monthKey) {
+        farm.dairy.lastPaidMonth = entry.prevLastPaidMonth || null;
+      }
+      break;
+
+    case 'dairy_sell':
+      farm.cash = round2(farm.cash - (Number(entry.amount) || 0));
+      farm.dairy = normalizeDairy(farm.dairy);
+      farm.dairy.cows = Math.max(0, farm.dairy.cows + (Number(entry.cowsDeducted) || 0));
       break;
 
     case 'equip_spend':

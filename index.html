@@ -84,6 +84,10 @@
         Home Grain Bins
         <span id="tabBinBadge" class="tab-badge">4</span>
       </button>
+      <button class="tab" data-tab="livestock" role="tab" aria-selected="false" type="button">
+        Logs &amp; Livestock
+        <span id="tabDairyBadge" class="tab-badge hidden">0</span>
+      </button>
       <button class="tab" data-tab="equipment" role="tab" aria-selected="false" type="button">
         Equipment Market
         <span id="tabEquipBadge" class="tab-badge">0</span>
@@ -267,6 +271,190 @@
         <div id="binsGrid" class="bins-grid"></div>
       </section>
 
+      <!-- TAB: LOGS & LIVESTOCK -->
+      <section id="tab-livestock" class="tab-panel" role="tabpanel">
+        <div class="section-head">
+          <div>
+            <h2>Logs, Beef Cows &amp; Dairy</h2>
+            <p class="muted">Timber logs &amp; beef cows pay Prairie average × 2 (shifting daily). Enable dairy cows for monthly milk cheques &amp; quota on sale.</p>
+          </div>
+          <div class="market-note-chip">Daily prices match for both brothers</div>
+        </div>
+
+        <div id="commodityBoardGrid" class="commodity-grid"></div>
+
+        <div class="livestock-grid">
+          <!-- Sell Timber Logs -->
+          <section class="card">
+            <div class="card-head">
+              <h3>Sell Timber Logs</h3>
+              <span class="badge badge-amber">Avg × 2</span>
+            </div>
+            <form id="logsForm" class="stack-sm">
+              <div>
+                <label class="field-label" for="logsCount">Number of Logs</label>
+                <input id="logsCount" type="number" min="1" step="1" value="20" required />
+                <div class="quick-chips">
+                  <button type="button" class="chip" data-logs-qty="10">10</button>
+                  <button type="button" class="chip active" data-logs-qty="20">20</button>
+                  <button type="button" class="chip" data-logs-qty="40">40</button>
+                  <button type="button" class="chip" data-logs-qty="60">60</button>
+                </div>
+              </div>
+              <div>
+                <label class="field-label" for="logsNote">Note (optional)</label>
+                <input id="logsNote" type="text" placeholder="e.g. Spruce load from bush" />
+              </div>
+              <div class="preview-box">
+                <div>
+                  <div class="preview-title">Timber Log Payout</div>
+                  <div id="logsPreviewSub" class="muted small">20 logs @ $130.00/log</div>
+                </div>
+                <div id="logsPreviewAmount" class="preview-amount">+$2,600.00</div>
+              </div>
+              <button id="btnSellLogs" type="submit" class="btn btn-primary btn-lg">Sell Logs</button>
+            </form>
+          </section>
+
+          <!-- Sell Beef Cows -->
+          <section class="card">
+            <div class="card-head">
+              <h3>Sell Beef Cows</h3>
+              <span class="badge badge-amber">Avg × 2</span>
+            </div>
+            <form id="beefForm" class="stack-sm">
+              <div>
+                <label class="field-label" for="beefCount">Number of Beef Cows</label>
+                <input id="beefCount" type="number" min="1" step="1" value="5" required />
+                <div class="quick-chips">
+                  <button type="button" class="chip" data-beef-qty="1">1</button>
+                  <button type="button" class="chip active" data-beef-qty="5">5</button>
+                  <button type="button" class="chip" data-beef-qty="10">10</button>
+                  <button type="button" class="chip" data-beef-qty="20">20</button>
+                </div>
+              </div>
+              <div>
+                <label class="field-label" for="beefNote">Note (optional)</label>
+                <input id="beefNote" type="text" placeholder="e.g. Finished steers to auction" />
+              </div>
+              <div class="preview-box">
+                <div>
+                  <div class="preview-title">Beef Sale Payout</div>
+                  <div id="beefPreviewSub" class="muted small">5 cows @ $6,000.00/cow</div>
+                </div>
+                <div id="beefPreviewAmount" class="preview-amount">+$30,000.00</div>
+              </div>
+              <button id="btnSellBeef" type="submit" class="btn btn-primary btn-lg">Sell Beef Cows</button>
+            </form>
+          </section>
+        </div>
+
+        <!-- Dairy Cows & Quota -->
+        <section id="dairyCard" class="card">
+          <div class="dairy-header-row">
+            <div>
+              <h3>Dairy Cows &amp; Quota</h3>
+              <p class="muted small">Earn monthly milk income per cow for <strong id="dairyFarmNameLabel">My Farm</strong>, and collect dairy quota value when selling cows.</p>
+            </div>
+            <label class="dairy-toggle-pill">
+              <input id="dairyEnabledToggle" type="checkbox" />
+              <span>This farm has dairy cows</span>
+            </label>
+          </div>
+
+          <div id="dairyOffNotice" class="subcard muted">
+            Dairy cows are currently turned off for this farm. Flip the switch above if you run dairy cows to set your herd size, collect monthly milk cheques, and sell cows with quota.
+          </div>
+
+          <div id="dairyOnContent" class="hidden">
+            <div class="dairy-grid">
+              <!-- Herd & Monthly Milk -->
+              <div class="subcard stack-sm">
+                <div class="dairy-kpi-strip">
+                  <div class="kpi">
+                    <div class="kpi-label">Dairy Herd</div>
+                    <div id="dairyHerdKpi" class="kpi-value">0</div>
+                    <div class="kpi-sub">cows</div>
+                  </div>
+                  <div class="kpi">
+                    <div class="kpi-label">Monthly Cheque</div>
+                    <div id="dairyMonthlyKpi" class="kpi-value accent-green">$0</div>
+                    <div class="kpi-sub">per month</div>
+                  </div>
+                  <div class="kpi">
+                    <div class="kpi-label">Last Paid</div>
+                    <div id="dairyLastPaidKpi" class="kpi-value" style="font-size:1.05rem">—</div>
+                    <div class="kpi-sub">auto-pays monthly</div>
+                  </div>
+                </div>
+
+                <form id="dairyConfigForm" class="stack-sm">
+                  <div class="row-split">
+                    <div>
+                      <label class="field-label" for="dairyCowsInput">Number of Dairy Cows</label>
+                      <input id="dairyCowsInput" type="number" min="0" step="1" value="0" required />
+                      <div class="quick-chips">
+                        <button type="button" class="chip" id="btnDairyAdd5">+5</button>
+                        <button type="button" class="chip" id="btnDairyAdd10">+10</button>
+                      </div>
+                    </div>
+                    <div>
+                      <label class="field-label" for="dairyMonthlyRateInput">Milk Income / Cow / Month ($)</label>
+                      <input id="dairyMonthlyRateInput" type="number" min="1" step="1" value="1500" required />
+                      <div class="muted small" style="margin-top:4px">Canadian avg ≈ $1,350–$1,650/cow</div>
+                    </div>
+                  </div>
+                  <button type="submit" class="btn btn-secondary">Save Dairy Herd Settings</button>
+                </form>
+
+                <button id="btnCollectMilk" type="button" class="btn btn-primary btn-lg full-width">
+                  Collect Monthly Milk Cheque (+$0.00)
+                </button>
+              </div>
+
+              <!-- Sell Dairy Cows + Quota -->
+              <div class="subcard stack-sm">
+                <h4 style="margin:0">Sell Dairy Cows &amp; Quota</h4>
+                <form id="sellDairyForm" class="stack-sm">
+                  <div>
+                    <label class="field-label" for="sellDairyCount">Cows to Sell</label>
+                    <input id="sellDairyCount" type="number" min="1" step="1" value="1" required />
+                    <div class="quick-chips">
+                      <button type="button" class="chip" data-dairy-sell-qty="1">1</button>
+                      <button type="button" class="chip" data-dairy-sell-qty="5">5</button>
+                      <button type="button" class="chip" data-dairy-sell-qty="10">10</button>
+                      <button type="button" class="chip" data-dairy-sell-qty="all">All</button>
+                    </div>
+                  </div>
+
+                  <label class="checkbox-row">
+                    <input id="sellDairyIncludeQuota" type="checkbox" checked />
+                    <span><strong>Include Dairy Quota</strong> (1 kg/day butterfat per cow)</span>
+                  </label>
+
+                  <div>
+                    <label class="field-label" for="sellDairyNote">Note (optional)</label>
+                    <input id="sellDairyNote" type="text" placeholder="e.g. Herd reduction &amp; quota transfer" />
+                  </div>
+
+                  <div class="preview-box">
+                    <div style="flex:1">
+                      <div class="preview-title">Dairy Sale Breakdown</div>
+                      <div id="sellDairyBreakdown" class="dairy-breakdown muted small"></div>
+                    </div>
+                    <div id="sellDairyPreviewAmount" class="preview-amount">+$0.00</div>
+                  </div>
+
+                  <button id="btnSellDairy" type="submit" class="btn btn-primary btn-lg full-width">
+                    Sell Dairy Cows &amp; Quota
+                  </button>
+                </form>
+              </div>
+            </div>
+          </div>
+        </section>
+      </section>
+
       <!-- TAB 3: EQUIPMENT MARKET (MarketBook-style) -->
       <section id="tab-equipment" class="tab-panel" role="tabpanel">
         <div class="card market-header-card">
@@ -420,6 +608,7 @@
               <button type="button" class="chip active" data-filter="all">All</button>
               <button type="button" class="chip" data-filter="elevator">Elevator Sales</button>
               <button type="button" class="chip" data-filter="bins">Home Bins</button>
+              <button type="button" class="chip" data-filter="livestock">Logs &amp; Livestock</button>
               <button type="button" class="chip" data-filter="money">Equipment &amp; Cash</button>
             </div>
           </div>

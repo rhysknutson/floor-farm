@@ -214,3 +214,162 @@ export function msUntilNextDay(now = new Date()) {
   const nextMidnight = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1, 0, 0, 0, 50);
   return Math.max(0, nextMidnight.getTime() - d.getTime());
 }
+
+export const LOGS_MULTIPLIER = 2;
+export const BEEF_MULTIPLIER = 2;
+export const DEFAULT_DAIRY_MONTHLY_PER_COW = 1500;
+
+export const COMMODITIES = [
+  {
+    id: 'logs',
+    name: 'Timber Logs',
+    unit: 'log',
+    realAvg: 65,
+    multiplier: LOGS_MULTIPLIER,
+    basePrice: 130,
+    step: 1,
+    minRatio: 0.72,
+    maxRatio: 1.32,
+    vol: 0.14,
+    seed: 707,
+  },
+  {
+    id: 'beef',
+    name: 'Beef Cows',
+    unit: 'cow',
+    realAvg: 3000,
+    multiplier: BEEF_MULTIPLIER,
+    basePrice: 6000,
+    step: 50,
+    minRatio: 0.72,
+    maxRatio: 1.32,
+    vol: 0.14,
+    seed: 808,
+  },
+  {
+    id: 'dairyCow',
+    name: 'Dairy Cows',
+    unit: 'cow',
+    realAvg: 3200,
+    multiplier: 1,
+    basePrice: 3200,
+    step: 50,
+    minRatio: 0.78,
+    maxRatio: 1.25,
+    vol: 0.11,
+    seed: 909,
+  },
+  {
+    id: 'dairyQuota',
+    name: 'Dairy Quota',
+    unit: 'kg/day',
+    realAvg: 35000,
+    multiplier: 1,
+    basePrice: 35000,
+    step: 250,
+    minRatio: 0.90,
+    maxRatio: 1.10,
+    vol: 0.05,
+    seed: 1010,
+  },
+];
+
+export const COMMODITY_MAP = Object.fromEntries(COMMODITIES.map((c) => [c.id, c]));
+
+function roundToStep(val, step) {
+  const s = step > 0 ? step : 1;
+  return Math.round(val / s) * s;
+}
+
+function computeCommoditySeries(cfg, maxDayIdx) {
+  const target = Math.max(0, maxDayIdx);
+  const minP = roundToStep(cfg.basePrice * cfg.minRatio, cfg.step);
+  const maxP = roundToStep(cfg.basePrice * cfg.maxRatio, cfg.step);
+  const prices = new Array(target + 1);
+  let prev = cfg.basePrice;
+
+  for (let day = 0; day <= target; day++) {
+    const rng = mulberry32(hashSeed(day, cfg.seed));
+    const approxNormal = (rng() + rng() + rng() - 1.5) * 1.15;
+    const raw =
+      cfg.basePrice +
+      0.55 * (prev - cfg.basePrice) +
+      approxNormal * cfg.vol * cfg.basePrice;
+
+    let price = roundToStep(clamp(raw, minP, maxP), cfg.step);
+
+    if (day > 0 && price === prev) {
+      const dir = rng() >= 0.5 ? 1 : -1;
+      let nudged = roundToStep(prev + dir * cfg.step, cfg.step);
+      if (nudged > maxP || nudged < minP) {
+        nudged = roundToStep(prev - dir * cfg.step, cfg.step);
+      }
+      price = clamp(nudged, minP, maxP);
+    }
+
+    prices[day] = Number(price.toFixed(2));
+    prev = prices[day];
+  }
+
+  return prices;
+}
+
+export function getDailyCommodityPrices(dateStr = getLocalDateStr()) {
+  const idx = dayIndexFromDateStr(dateStr);
+  const effectiveIdx = Math.max(1, idx);
+  const result = {};
+
+  for (const cfg of COMMODITIES) {
+    const series = computeCommoditySeries(cfg, effectiveIdx);
+    const price = series[effectiveIdx];
+    const prevPrice = series[effectiveIdx - 1];
+    const delta = Number((price - prevPrice).toFixed(2));
+    result[cfg.id] = {
+      id: cfg.id,
+      name: cfg.name,
+      unit: cfg.unit,
+      realAvg: cfg.realAvg,
+      multiplier: cfg.multiplier,
+      basePrice: cfg.basePrice,
+      price,
+      prevPrice,
+      delta,
+      signal: getSignal(price, cfg.basePrice),
+    };
+  }
+
+  return result;
+}
+
+export function getMonthKey(dateStr = getLocalDateStr()) {
+  const clean = String(dateStr || '').trim();
+  if (/^\d{4}-\d{2}/.test(clean)) return clean.slice(0, 7);
+  return getLocalDateStr().slice(0, 7);
+}
+
+function parseMonthKey(monthKey) {
+  const m = String(monthKey || '').match(/^(\d{4})-(\d{2})$/);
+  if (!m) return null;
+  const year = Number(m[1]);
+  const month = Number(m[2]);
+  if (!Number.isFinite(year) || !Number.isFinite(month) || month < 1 || month > 12) return null;
+  return year * 12 + (month - 1);
+}
+
+function formatMonthIndex(idx) {
+  const year = Math.floor(idx / 12);
+  const month = (idx % 12) + 1;
+  return `${year}-${pad2(month)}`;
+}
+
+export function listElapsedMonths(lastPaidMonth, currentMonth) {
+  const startIdx = parseMonthKey(lastPaidMonth);
+  const endIdx = parseMonthKey(currentMonth);
+  if (startIdx === null || endIdx === null || endIdx <= startIdx) return [];
+  const total = Math.min(24, endIdx - startIdx);
+  const out = [];
+  for (let i = total; i >= 1; i--) {
+    out.push(formatMonthIndex(endIdx - i + 1));
+  }
+  return out;
+}
