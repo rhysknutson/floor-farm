@@ -961,6 +961,16 @@ textarea:focus {
   border-color: rgba(234, 179, 8, 0.45);
 }
 
+.bin-card.full {
+  border-color: rgba(248, 113, 113, 0.55);
+}
+
+.bin-card-actions-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .bin-card-head {
   display: flex;
   justify-content: space-between;

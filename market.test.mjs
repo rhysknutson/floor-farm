@@ -21,6 +21,10 @@ import {
 import {
   createDefaultState,
   normalizeState,
+  rebalanceStateOverflow,
+  planHomeBinLoad,
+  findNextAvailableBinId,
+  updateBinMeta,
   addFarm,
   selectFarm,
   renameFarm,
@@ -259,6 +263,74 @@ test('hashPasscode returns stable non-empty digest', async () => {
   assert.equal(h1, h2);
   assert.notEqual(h1, h3);
   assert.equal(await hashPasscode(''), null);
+});
+
+test('bin capacity limits, overflow migration on load, spillover, auto-switch, and undo', () => {
+  // 1. Existing save with overfilled Bin 1 (7,700 bu / 7 loads Corn in a 5,500 bu bin)
+  const rawSave = createDefaultState();
+  rawSave.farms[0].bins[0] = {
+    id: 'bin-1',
+    name: 'Bin 1',
+    capacityBu: 5500,
+    cropId: 'corn',
+    bushels: 7700,
+    loads: 7,
+  };
+  const { state: migrated, moved } = rebalanceStateOverflow(rawSave);
+  assert.equal(moved.length, 1);
+  assert.equal(moved[0].fromBinName, 'Bin 1');
+  assert.equal(moved[0].toBinName, 'Bin 2');
+  assert.equal(moved[0].bushels, 2200);
+  assert.equal(migrated.farms[0].bins[0].bushels, 5500);
+  assert.equal(migrated.farms[0].bins[0].loads, 5);
+  assert.equal(migrated.farms[0].bins[1].bushels, 2200);
+  assert.equal(migrated.farms[0].bins[1].loads, 2);
+  assert.equal(migrated.farms[0].bins[1].cropId, 'corn');
+
+  // Auto-switch picks Bin 2 when Bin 1 is full
+  assert.equal(findNextAvailableBinId(migrated.farms[0], 'corn', 'bin-1'), 'bin-2');
+
+  // 2. Partial fill + spillover: put Bin 1 at 5,000/5,500 and Bin 2 empty, haul 1,100 bu -> 500 into Bin 1, 600 into Bin 2
+  let s = createDefaultState();
+  s.farms[0].bins[0] = { id: 'bin-1', name: 'Bin 1', capacityBu: 5500, cropId: 'soybeans', bushels: 5000, loads: 5 };
+  let res = logHomeBinLoad(s, 'farm-1', { cropId: 'soybeans', bushels: 1100, binId: 'bin-1', dateStr: '2026-12-22' });
+  assert.equal(res.ok, true);
+  assert.equal(res.allocations.length, 2);
+  assert.equal(res.allocations[0].binId, 'bin-1');
+  assert.equal(res.allocations[0].bushels, 500);
+  assert.equal(res.allocations[1].binId, 'bin-2');
+  assert.equal(res.allocations[1].bushels, 600);
+  s = res.state;
+  const splitEntryId = res.entry.id;
+  assert.equal(s.farms[0].bins[0].bushels, 5500);
+  assert.equal(s.farms[0].bins[1].bushels, 600);
+  assert.equal(s.farms[0].cash, 0);
+
+  // 3. Targeting full Bin 1 skips cleanly to Bin 2 (even for another crop!)
+  res = logHomeBinLoad(s, 'farm-1', { cropId: 'soybeans', bushels: 1100, binId: 'bin-1', dateStr: '2026-12-22' });
+  assert.equal(res.ok, true);
+  assert.equal(res.switchedFromFull, true);
+  assert.equal(res.allocations[0].binId, 'bin-2');
+  assert.equal(res.state.farms[0].bins[1].bushels, 1700);
+
+  // 4. Undo split load cleanly reverses BOTH Bin 1 and Bin 2
+  res = deleteLedgerEntry(s, 'farm-1', splitEntryId);
+  assert.equal(res.ok, true);
+  assert.equal(res.state.farms[0].bins[0].bushels, 5000);
+  assert.equal(res.state.farms[0].bins[1].bushels, 0);
+  assert.equal(res.state.farms[0].bins[1].cropId, null);
+
+  // 5. Lowering capacity below stored bushels is blocked
+  const badCap = updateBinMeta(s, 'farm-1', 'bin-1', { name: 'Bin 1', capacityBu: 4000 });
+  assert.equal(badCap.ok, false);
+  assert.match(badCap.error, /5,500/);
+
+  // 6. Full farm capacity guard blocks overfilling all bins
+  const almostFull = createDefaultState();
+  almostFull.farms[0].bins = [{ id: 'bin-1', name: 'Bin 1', capacityBu: 5500, cropId: 'corn', bushels: 5000, loads: 5 }];
+  const plan = planHomeBinLoad(almostFull.farms[0], { cropId: 'corn', bushels: 1100, binId: 'bin-1' });
+  assert.equal(plan.ok, false);
+  assert.match(plan.error, /500 bu open/);
 });
 
 test('equipment marketplace has all 111 models and 10 non-repeating daily sales', () => {

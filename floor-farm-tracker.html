@@ -969,6 +969,16 @@ textarea:focus {
   border-color: rgba(234, 179, 8, 0.45);
 }
 
+.bin-card.full {
+  border-color: rgba(248, 113, 113, 0.55);
+}
+
+.bin-card-actions-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .bin-card-head {
   display: flex;
   justify-content: space-between;
@@ -4003,7 +4013,7 @@ function normalizeState(raw) {
         }))
       : createBins(4, DEFAULT_BIN_CAPACITY);
 
-    return {
+    const farm = {
       id: String(f.id || `farm-${idx + 1}`),
       name: String(f.name || `Farm ${idx + 1}`).trim() || `Farm ${idx + 1}`,
       cash: round2(Number(f.cash) || 0),
@@ -4012,6 +4022,8 @@ function normalizeState(raw) {
       equipment: Array.isArray(f.equipment) ? f.equipment : [],
       ledger: Array.isArray(f.ledger) ? f.ledger : [],
     };
+    rebalanceOverflowBins(farm);
+    return farm;
   });
 
   const hasActive = farms.some((f) => f.id === raw.activeFarmId);
@@ -4023,6 +4035,136 @@ function normalizeState(raw) {
       : null,
     farms,
   };
+}
+
+function binFreeBu(bin) {
+  return Math.max(0, round2((Number(bin.capacityBu) || DEFAULT_BIN_CAPACITY) - (Number(bin.bushels) || 0)));
+}
+
+function isBinCompatible(bin, cropId) {
+  return bin.bushels <= 0 || !bin.cropId || bin.cropId === cropId;
+}
+
+/**
+ * Returns ordered bin indices starting from `startIdx` (wrapping around) that have free
+ * capacity and are either empty or currently hold `cropId`.
+ */
+function findCompatibleTargetBins(bins, startIdx, cropId) {
+  const n = Array.isArray(bins) ? bins.length : 0;
+  if (!n) return [];
+  const safeStart = Math.max(0, Math.min(n - 1, startIdx | 0));
+  const out = [];
+  for (let offset = 0; offset < n; offset++) {
+    const idx = (safeStart + offset) % n;
+    const bin = bins[idx];
+    if (!bin) continue;
+    if (binFreeBu(bin) > 0.001 && isBinCompatible(bin, cropId)) {
+      out.push(idx);
+    }
+  }
+  return out;
+}
+
+/**
+ * Returns the best open bin id for `cropId`:
+ *   1. `preferredBinId` if compatible and not full
+ *   2. next partially-filled bin holding the same crop with free space
+ *   3. next empty bin with free space
+ *   4. falls back to `preferredBinId` or first bin
+ */
+function findNextAvailableBinId(farm, cropId, preferredBinId = null) {
+  const bins = (farm && farm.bins) || [];
+  if (!bins.length) return null;
+  const prefIdx = preferredBinId ? bins.findIndex((b) => b.id === preferredBinId) : -1;
+  if (prefIdx >= 0 && binFreeBu(bins[prefIdx]) > 0.001 && isBinCompatible(bins[prefIdx], cropId)) {
+    return bins[prefIdx].id;
+  }
+  const start = prefIdx >= 0 ? (prefIdx + 1) % bins.length : 0;
+  for (let offset = 0; offset < bins.length; offset++) {
+    const b = bins[(start + offset) % bins.length];
+    if (b.bushels > 0 && b.cropId === cropId && binFreeBu(b) > 0.001) return b.id;
+  }
+  for (let offset = 0; offset < bins.length; offset++) {
+    const b = bins[(start + offset) % bins.length];
+    if ((b.bushels <= 0 || !b.cropId) && binFreeBu(b) > 0.001) return b.id;
+  }
+  return prefIdx >= 0 ? bins[prefIdx].id : bins[0].id;
+}
+
+/**
+ * Moves excess bushels out of any overfilled bin into the next compatible bin(s) in order
+ * (wrapping around), keeping total bushels 100% intact even if every bin is completely full.
+ */
+function rebalanceOverflowBins(farm) {
+  const moved = [];
+  const bins = (farm && farm.bins) || [];
+  for (let i = 0; i < bins.length; i++) {
+    const bin = bins[i];
+    const cap = Math.max(100, Number(bin.capacityBu) || DEFAULT_BIN_CAPACITY);
+    bin.capacityBu = cap;
+    if (!(bin.bushels > cap + 0.001)) continue;
+
+    let excess = round2(bin.bushels - cap);
+    const cropId = bin.cropId;
+    const targets = [];
+    for (let offset = 1; offset < bins.length; offset++) {
+      const idx = (i + offset) % bins.length;
+      const target = bins[idx];
+      if (binFreeBu(target) > 0.001 && isBinCompatible(target, cropId)) {
+        targets.push(target);
+      }
+    }
+
+    for (const target of targets) {
+      if (excess <= 0.001) break;
+      const free = binFreeBu(target);
+      const put = round2(Math.min(excess, free));
+      if (put <= 0.001) continue;
+      target.bushels = round2(target.bushels + put);
+      if (cropId) target.cropId = cropId;
+      target.loads = Math.max(1, Math.round(target.bushels / DEFAULT_BUSHELS));
+      excess = round2(excess - put);
+      moved.push({
+        farmId: farm.id,
+        farmName: farm.name,
+        fromBinName: bin.name,
+        toBinName: target.name,
+        bushels: put,
+        cropId,
+      });
+    }
+
+    // Never drop grain even if every bin on the farm is 100% full
+    bin.bushels = round2(cap + Math.max(0, excess));
+    bin.loads = bin.bushels > 0 ? Math.max(1, Math.round(bin.bushels / DEFAULT_BUSHELS)) : 0;
+  }
+  return moved;
+}
+
+/**
+ * Inspects a raw/loaded state for any overfilled bins, migrates overflow into the next
+ * compatible bin(s) before returning the normalized state, and reports every move.
+ */
+function rebalanceStateOverflow(rawState) {
+  if (!rawState || typeof rawState !== 'object' || !Array.isArray(rawState.farms) || rawState.farms.length === 0) {
+    return { state: createDefaultState(), moved: [] };
+  }
+  const working = cloneState(rawState);
+  const moved = [];
+  for (let i = 0; i < working.farms.length; i++) {
+    const f = working.farms[i];
+    if (!f || !Array.isArray(f.bins)) continue;
+    f.bins = f.bins.map((b, bIdx) => ({
+      id: String(b.id || `bin-${bIdx + 1}`),
+      name: String(b.name || `Bin ${bIdx + 1}`).trim() || `Bin ${bIdx + 1}`,
+      capacityBu: Math.max(100, Number(b.capacityBu) || DEFAULT_BIN_CAPACITY),
+      cropId: b.cropId && CROP_MAP[b.cropId] ? b.cropId : null,
+      bushels: Math.max(0, round2(Number(b.bushels) || 0)),
+      loads: Math.max(0, Math.round(Number(b.loads) || 0)),
+    }));
+    moved.push(...rebalanceOverflowBins(f));
+  }
+  return { state: normalizeState(working), moved };
 }
 function getActiveFarm(state) {
   if (!state || !Array.isArray(state.farms) || state.farms.length === 0) return null;
@@ -4333,7 +4475,15 @@ function updateBinMeta(state, farmId, binId, { name, capacityBu }) {
     if (!Number.isFinite(cap) || cap < 100) {
       return { ok: false, state, error: 'Bin capacity must be at least 100 bushels.' };
     }
-    bin.capacityBu = Math.round(cap);
+    const roundedCap = Math.round(cap);
+    if (roundedCap < bin.bushels) {
+      return {
+        ok: false,
+        state,
+        error: `${bin.name} currently holds ${bin.bushels.toLocaleString()} bu. Haul out grain before lowering its capacity below ${bin.bushels.toLocaleString()} bu.`,
+      };
+    }
+    bin.capacityBu = roundedCap;
   }
 
   return { ok: true, state: next };
@@ -4371,6 +4521,70 @@ function logElevatorLoad(state, farmId, { cropId, bushels, pricePerBu, dateStr, 
   farm.ledger.unshift(entry);
   return { ok: true, state: next, entry };
 }
+
+/**
+ * Plans how a home-bin truckload fills the chosen bin and automatically spills over into
+ * subsequent compatible bins when a bin reaches its bushel capacity.
+ */
+function planHomeBinLoad(farm, { cropId, bushels, binId, allowMix = false } = {}) {
+  if (!CROP_MAP[cropId]) return { ok: false, error: 'Unknown crop.' };
+  const bu = round2(Number(bushels));
+  if (!Number.isFinite(bu) || bu <= 0) {
+    return { ok: false, error: 'Bushels must be greater than 0.' };
+  }
+  const bins = (farm && farm.bins) || [];
+  if (!bins.length) return { ok: false, error: 'No home bins available.' };
+
+  let startIdx = bins.findIndex((b) => b.id === binId);
+  if (startIdx === -1) startIdx = 0;
+
+  const startBin = bins[startIdx];
+  const startFree = binFreeBu(startBin);
+
+  // Only warn about crop mismatch if the chosen bin actually has space left;
+  // if it is already FULL, skip cleanly to the next compatible bin!
+  if (startFree > 0.001 && startBin.bushels > 0 && startBin.cropId && startBin.cropId !== cropId && !allowMix) {
+    return {
+      ok: false,
+      conflictCrop: startBin.cropId,
+      error: `${startBin.name} already holds ${CROP_MAP[startBin.cropId].name}. Confirm if you want to mix crops or pick another bin.`,
+    };
+  }
+
+  const targetIndices = findCompatibleTargetBins(bins, startIdx, cropId);
+  const freeTotal = round2(targetIndices.reduce((sum, idx) => sum + binFreeBu(bins[idx]), 0));
+
+  let remaining = bu;
+  const allocations = [];
+  for (const idx of targetIndices) {
+    if (remaining <= 0.001) break;
+    const b = bins[idx];
+    const free = binFreeBu(b);
+    const put = round2(Math.min(remaining, free));
+    if (put <= 0.001) continue;
+    allocations.push({
+      binId: b.id,
+      binName: b.name,
+      bushels: put,
+      loadsAdded: 1,
+      prevBinCropId: b.cropId,
+      prevBinLoads: b.loads,
+    });
+    remaining = round2(remaining - put);
+  }
+
+  if (remaining > 0.001) {
+    const cropName = CROP_MAP[cropId].name;
+    return {
+      ok: false,
+      freeTotal,
+      error: `Not enough space in your home bins for ${bu.toLocaleString()} bu of ${cropName} (only ${freeTotal.toLocaleString()} bu open). Add another bin, haul to the Grain Elevator, or reduce bushels.`,
+    };
+  }
+
+  const switchedFromFull = allocations.length > 0 && allocations[0].binId !== startBin.id && startFree <= 0.001;
+  return { ok: true, allocations, switchedFromFull, freeTotal };
+}
 function logHomeBinLoad(
   state,
   farmId,
@@ -4385,24 +4599,28 @@ function logHomeBinLoad(
   const next = cloneState(state);
   const farm = findFarm(next, farmId);
   if (!farm) return { ok: false, state, error: 'Farm not found.' };
-  const bin = farm.bins.find((b) => b.id === binId);
-  if (!bin) return { ok: false, state, error: 'Please select a valid home bin.' };
 
-  if (bin.bushels > 0 && bin.cropId && bin.cropId !== cropId && !allowMix) {
+  const plan = planHomeBinLoad(farm, { cropId, bushels: bu, binId, allowMix });
+  if (!plan.ok) {
     return {
       ok: false,
       state,
-      conflictCrop: bin.cropId,
-      error: `${bin.name} already holds ${CROP_MAP[bin.cropId].name}. Confirm if you want to mix crops or pick another bin.`,
+      ...(plan.conflictCrop ? { conflictCrop: plan.conflictCrop } : {}),
+      ...(plan.freeTotal !== undefined ? { freeTotal: plan.freeTotal } : {}),
+      error: plan.error,
     };
   }
 
-  const prevCropId = bin.cropId;
-  const prevLoads = bin.loads;
-  bin.bushels = round2(bin.bushels + bu);
-  bin.loads = Math.max(0, Math.round(bin.loads + 1));
-  bin.cropId = cropId;
+  for (const alloc of plan.allocations) {
+    const bin = farm.bins.find((b) => b.id === alloc.binId);
+    if (!bin) continue;
+    bin.bushels = round2(bin.bushels + alloc.bushels);
+    bin.loads = Math.max(0, Math.round(bin.loads + alloc.loadsAdded));
+    bin.cropId = cropId;
+  }
 
+  const first = plan.allocations[0];
+  const combinedBinName = plan.allocations.map((a) => a.binName).join(' + ');
   const entry = {
     id: makeId('entry'),
     type: 'bin_in',
@@ -4412,15 +4630,28 @@ function logHomeBinLoad(
     bushels: bu,
     pricePerBu: 0,
     amount: 0,
-    binId: bin.id,
-    binName: bin.name,
-    prevBinCropId: prevCropId,
-    prevBinLoads: prevLoads,
+    binId: first.binId,
+    binName: combinedBinName,
+    prevBinCropId: first.prevBinCropId,
+    prevBinLoads: first.prevBinLoads,
+    allocations: plan.allocations.map((a) => ({
+      binId: a.binId,
+      binName: a.binName,
+      bushels: a.bushels,
+      loadsAdded: a.loadsAdded,
+      prevBinCropId: a.prevBinCropId,
+    })),
     category: 'Stored in Bin',
     note: String(note || '').trim(),
   };
   farm.ledger.unshift(entry);
-  return { ok: true, state: next, entry };
+  return {
+    ok: true,
+    state: next,
+    entry,
+    allocations: plan.allocations,
+    switchedFromFull: plan.switchedFromFull,
+  };
 }
 function sellFromBin(state, farmId, { binId, bushels, pricePerBu, dateStr, note = '' }) {
   const next = cloneState(state);
@@ -4525,17 +4756,27 @@ function deleteLedgerEntry(state, farmId, entryId) {
       break;
 
     case 'bin_in': {
-      const bin = farm.bins.find((b) => b.id === entry.binId);
-      if (bin) {
-        bin.bushels = round2(Math.max(0, bin.bushels - (Number(entry.bushels) || 0)));
+      const allocs = Array.isArray(entry.allocations) && entry.allocations.length > 0
+        ? entry.allocations
+        : [{
+            binId: entry.binId,
+            bushels: Number(entry.bushels) || 0,
+            loadsAdded: 1,
+            prevBinCropId: entry.prevBinCropId,
+          }];
+
+      for (const a of allocs) {
+        const bin = farm.bins.find((b) => b.id === a.binId);
+        if (!bin) continue;
+        bin.bushels = round2(Math.max(0, bin.bushels - (Number(a.bushels) || 0)));
         if (bin.bushels <= 0) {
           bin.bushels = 0;
           bin.loads = 0;
           bin.cropId = null;
         } else {
-          bin.loads = Math.max(0, (Number(bin.loads) || 0) - 1);
-          if (entry.prevBinCropId) {
-            bin.cropId = entry.prevBinCropId;
+          bin.loads = Math.max(0, (Number(bin.loads) || 0) - (Number(a.loadsAdded) || 1));
+          if (a.prevBinCropId) {
+            bin.cropId = a.prevBinCropId;
           }
         }
       }
@@ -4676,6 +4917,7 @@ const CATEGORIES = {
   add: ['Sell Equipment', 'Custom Work', 'Cash Crop Bonus', 'Other Income'],
 };
 
+let startupOverflowMoves = [];
 let appState = loadState();
 let todayStr = getLocalDateStr();
 let dailyPrices = getDailyPrices(todayStr);
@@ -4733,7 +4975,16 @@ function loadState() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return createDefaultState();
-    return normalizeState(JSON.parse(raw));
+    const { state, moved } = rebalanceStateOverflow(JSON.parse(raw));
+    if (moved.length > 0) {
+      startupOverflowMoves = moved;
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch {
+        // Ignore storage quota errors cleanly
+      }
+    }
+    return state;
   } catch {
     return createDefaultState();
   }
@@ -5058,14 +5309,17 @@ function renderDispatchForm() {
     const prevVal = binSelect.value;
     binSelect.innerHTML = farm.bins
       .map((b) => {
+        const free = Math.max(0, Math.round(b.capacityBu - b.bushels));
+        const capStr = `${fmtBu(b.bushels)} / ${fmtBu(b.capacityBu)} bu`;
         const cropLabel = b.bushels > 0 && b.cropId
-          ? `${CROP_MAP[b.cropId].name} • ${fmtBu(b.bushels)} bu (${b.loads} load${b.loads === 1 ? '' : 's'})`
-          : 'Empty';
+          ? `${CROP_MAP[b.cropId].name} • ${capStr}${free <= 0 ? ' (FULL)' : ` (${fmtBu(free)} bu free)`}`
+          : `Empty (${fmtBu(free)} bu free)`;
         return `<option value="${esc(b.id)}">${esc(b.name)} — ${esc(cropLabel)}</option>`;
       })
       .join('');
-    if (farm.bins.some((b) => b.id === prevVal)) {
-      binSelect.value = prevVal;
+    const bestId = findNextAvailableBinId(farm, selectedCropId, prevVal || null);
+    if (bestId && farm.bins.some((b) => b.id === bestId)) {
+      binSelect.value = bestId;
     }
   }
 
@@ -5102,19 +5356,53 @@ function updateLoadPreview() {
     confirmWrap?.classList.add('hidden');
   } else {
     const binSelect = document.getElementById('loadBinSelect');
-    const bin = farm.bins.find((b) => b.id === binSelect?.value) || farm.bins[0];
-    titleEl.textContent = `Store in ${bin ? bin.name : 'Home Bin'} (No Payout)`;
-    subEl.textContent = `${fmtBu(bu)} bu ${crop.name} • Worth ${fmtMoneyShort(bu * price)} at today's price`;
+    const selectedBinId = binSelect?.value || farm.bins[0]?.id;
+    const allowMix = Boolean(confirmCb?.checked);
+    const plan = planHomeBinLoad(farm, {
+      cropId: selectedCropId,
+      bushels: bu,
+      binId: selectedBinId,
+      allowMix,
+    });
     amtEl.textContent = '$0.00 (Stored)';
     amtEl.classList.add('bin-mode');
-    submitBtn.textContent = `Haul Load to ${bin ? bin.name : 'Bin'}`;
+    submitBtn.disabled = false;
 
-    const mismatch = bin && bin.bushels > 0 && bin.cropId && bin.cropId !== selectedCropId;
-    if (mismatch) {
-      warnEl.textContent = `Heads up: ${bin.name} currently holds ${CROP_MAP[bin.cropId].name} (${fmtBu(bin.bushels)} bu). Pick an empty bin or confirm mixing below.`;
+    if (!plan.ok && plan.conflictCrop) {
+      const bin = farm.bins.find((b) => b.id === selectedBinId) || farm.bins[0];
+      titleEl.textContent = `Store in ${bin ? bin.name : 'Home Bin'} (No Payout)`;
+      subEl.textContent = `${fmtBu(bu)} bu ${crop.name} • Worth ${fmtMoneyShort(bu * price)} at today's price`;
+      submitBtn.textContent = `Haul Load to ${bin ? bin.name : 'Bin'}`;
+      warnEl.textContent = `Heads up: ${bin.name} currently holds ${CROP_MAP[plan.conflictCrop].name} (${fmtBu(bin.bushels)} bu). Pick an empty bin or confirm mixing below.`;
       warnEl.classList.remove('hidden');
       confirmWrap.classList.remove('hidden');
+    } else if (!plan.ok) {
+      titleEl.textContent = 'Not Enough Bin Space';
+      subEl.textContent = `${fmtBu(bu)} bu ${crop.name} exceeds open home bin capacity`;
+      submitBtn.textContent = 'Not Enough Room in Bins';
+      submitBtn.disabled = bu > 0;
+      warnEl.textContent = plan.error;
+      warnEl.classList.remove('hidden');
+      confirmWrap.classList.add('hidden');
+      if (confirmCb) confirmCb.checked = false;
+    } else if (plan.allocations.length > 1) {
+      const splitDesc = plan.allocations.map((a) => `${a.binName} (+${fmtBu(a.bushels)} bu)`).join(' → ');
+      titleEl.textContent = splitDesc;
+      subEl.textContent = `Splits cleanly across ${plan.allocations.length} bins • Worth ${fmtMoneyShort(bu * price)} at today's price`;
+      submitBtn.textContent = `Haul Load (${plan.allocations.map((a) => a.binName).join(' + ')})`;
+      warnEl.classList.add('hidden');
+      confirmWrap.classList.add('hidden');
+      if (confirmCb) confirmCb.checked = false;
     } else {
+      const alloc = plan.allocations[0];
+      const bin = farm.bins.find((b) => b.id === alloc.binId);
+      const afterBu = bin ? bin.bushels + alloc.bushels : alloc.bushels;
+      const capBu = bin ? bin.capacityBu : DEFAULT_BIN_CAPACITY;
+      titleEl.textContent = plan.switchedFromFull
+        ? `Store in ${alloc.binName} (Previous Bin Full)`
+        : `Store in ${alloc.binName} (No Payout)`;
+      subEl.textContent = `${fmtBu(bu)} bu ${crop.name} • ${fmtBu(afterBu)} / ${fmtBu(capBu)} bu after load`;
+      submitBtn.textContent = `Haul Load to ${alloc.binName}`;
       warnEl.classList.add('hidden');
       confirmWrap.classList.add('hidden');
       if (confirmCb) confirmCb.checked = false;
@@ -5172,15 +5460,20 @@ function renderBinsTab() {
 
   grid.innerHTML = farm.bins.map((bin) => {
     const hasGrain = bin.bushels > 0 && bin.cropId;
+    const isFull = bin.bushels >= bin.capacityBu;
+    const free = Math.max(0, Math.round(bin.capacityBu - bin.bushels));
     const crop = hasGrain ? CROP_MAP[bin.cropId] : null;
     const pct = hasGrain ? Math.min(100, Math.max(8, (bin.bushels / Math.max(1, bin.capacityBu)) * 100)) : 0;
     const estValue = hasGrain ? bin.bushels * dailyPrices[bin.cropId].price : 0;
 
     return `
-      <article class="bin-card ${hasGrain ? 'filled' : ''}">
+      <article class="bin-card ${hasGrain ? 'filled' : ''} ${isFull ? 'full' : ''}">
         <div class="bin-card-head">
           <div class="bin-title">${esc(bin.name)}</div>
-          <button type="button" class="btn btn-ghost btn-sm" data-edit-bin="${esc(bin.id)}">Edit</button>
+          <div class="bin-card-actions-head">
+            ${isFull ? '<span class="badge badge-amber">FULL</span>' : ''}
+            <button type="button" class="btn btn-ghost btn-sm" data-edit-bin="${esc(bin.id)}">Edit</button>
+          </div>
         </div>
 
         <div class="bin-visual">
@@ -5199,7 +5492,11 @@ function renderBinsTab() {
           </div>
           <div class="bin-meta-row">
             <span>Capacity</span>
-            <strong>${fmtBu(bin.capacityBu)} bu</strong>
+            <strong>${fmtBu(bin.bushels)} / ${fmtBu(bin.capacityBu)} bu</strong>
+          </div>
+          <div class="bin-meta-row">
+            <span>Space left</span>
+            <strong class="${isFull ? 'error-text' : ''}">${isFull ? 'FULL' : `${fmtBu(free)} bu free`}</strong>
           </div>
           <div class="bin-meta-row">
             <span>Value today</span>
@@ -5660,6 +5957,7 @@ function wireEvents() {
   });
 
   document.getElementById('loadBinSelect').addEventListener('change', updateLoadPreview);
+  document.getElementById('binMixConfirm').addEventListener('change', updateLoadPreview);
 
   document.getElementById('loadForm').addEventListener('submit', (e) => {
     e.preventDefault();
@@ -5703,7 +6001,12 @@ function wireEvents() {
       document.getElementById('loadNote').value = '';
       document.getElementById('binMixConfirm').checked = false;
       renderAll();
-      showToast(`Stored ${fmtBu(bushels)} bu ${CROP_MAP[selectedCropId].name} in ${res.entry.binName} ($0 payout).`);
+      if (res.allocations && res.allocations.length > 1) {
+        const desc = res.allocations.map((a) => `${fmtBu(a.bushels)} bu → ${a.binName}`).join(', ');
+        showToast(`Stored ${fmtBu(bushels)} bu ${CROP_MAP[selectedCropId].name} (${desc}).`);
+      } else {
+        showToast(`Stored ${fmtBu(bushels)} bu ${CROP_MAP[selectedCropId].name} in ${res.entry.binName} ($0 payout).`);
+      }
     }
   });
 
@@ -6281,9 +6584,27 @@ function wireEvents() {
 function init() {
   checkIncomingShareHash();
   wireEvents();
+  window.addEventListener('storage', (e) => {
+    if (e.key === STORAGE_KEY && e.newValue) {
+      try {
+        const { state } = rebalanceStateOverflow(JSON.parse(e.newValue));
+        appState = state;
+        renderAll();
+      } catch {
+        // Ignore malformed cross-tab data
+      }
+    }
+  });
   renderAll();
   updateCountdown();
   setInterval(updateCountdown, 1000);
+  if (startupOverflowMoves.length > 0) {
+    const summary = startupOverflowMoves
+      .map((m) => `${fmtBu(m.bushels)} bu${m.cropId && CROP_MAP[m.cropId] ? ` ${CROP_MAP[m.cropId].name}` : ''} from ${m.fromBinName} → ${m.toBinName}`)
+      .join('; ');
+    startupOverflowMoves = [];
+    showToast(`Saved extra grain in next bin: ${summary}`);
+  }
 }
 
 init();
