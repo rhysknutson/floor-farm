@@ -15,6 +15,9 @@ import {
   EQUIPMENT_CATEGORIES,
   EQUIPMENT_MODELS,
   DAILY_SALE_COUNT,
+  RESALE_RATE_NEW,
+  RESALE_RATE_USED,
+  calculateResalePrice,
   getDailyEquipmentListings,
   searchEquipmentListings,
 } from './equipment.js';
@@ -34,6 +37,7 @@ import {
   adjustCash,
   buyEquipment,
   sellEquipment,
+  getOwnedResalePrice,
   setBinCount,
   logElevatorLoad,
   logHomeBinLoad,
@@ -381,6 +385,16 @@ test('equipment marketplace has all 111 models and 10 non-repeating daily sales'
   const dayB = getDailyEquipmentListings('2026-12-21');
   assert.deepEqual(dayA, dayB);
   assert.equal(dayA.length, 222);
+  assert.equal(RESALE_RATE_NEW, 0.75);
+  assert.equal(RESALE_RATE_USED, 0.80);
+
+  // Every listing (regular & on-sale) has resale strictly below lot price
+  for (const item of dayA) {
+    assert.ok(item.sellPrice > 0, `${item.title} sellPrice should be positive`);
+    assert.ok(item.sellPrice < item.price, `${item.title} sellPrice (${item.sellPrice}) must be < buy price (${item.price})`);
+    assert.equal(item.sellPrice, calculateResalePrice(item.price, item.condition));
+    assert.equal(item.depreciationPct, item.condition === 'New' ? 25 : 20);
+  }
 
   // Check 14 consecutive days: exactly DAILY_SALE_COUNT deals each day and ZERO repeat on consecutive days
   let prevSaleModels = new Set();
@@ -445,33 +459,45 @@ test('buyEquipment, sellEquipment, undo, and cross-day persistence work cleanly'
   const trailer = day1Listings.find((i) => i.modelId === 'average-grain-trailer');
   const jd8520t = day1Listings.find((i) => i.modelId === 'jd-8520t');
 
-  // Buy trailer on Day 1
+  // Buy trailer on Day 1 -> resale value drops immediately off the lot
   let res = buyEquipment(state, 'farm-1', { ...trailer, listingId: trailer.id, dateStr: day1 });
   assert.equal(res.ok, true);
   state = res.state;
   const buyEntryId = res.entry.id;
+  const expectedTrailerResale = calculateResalePrice(trailer.price, trailer.condition);
   assert.equal(state.farms[0].cash, 500000 - trailer.price);
   assert.equal(state.farms[0].equipment.length, 1);
   assert.equal(state.farms[0].equipment[0].modelId, 'average-grain-trailer');
+  assert.equal(res.item.resalePrice, expectedTrailerResale);
+  assert.ok(res.item.resalePrice < trailer.price);
 
-  // Sell unowned JD 8520T on Day 1
-  res = sellEquipment(state, 'farm-1', { ...jd8520t, listingId: jd8520t.id, dateStr: day1 });
+  // Sell unowned JD 8520T on Day 1 at its lower resale price
+  assert.ok(jd8520t.sellPrice < jd8520t.price);
+  res = sellEquipment(state, 'farm-1', { ...jd8520t, listingId: jd8520t.id, price: jd8520t.sellPrice, dateStr: day1 });
   assert.equal(res.ok, true);
   state = res.state;
   const sellUnownedId = res.entry.id;
-  assert.equal(state.farms[0].cash, 500000 - trailer.price + jd8520t.price);
+  assert.equal(state.farms[0].cash, 500000 - trailer.price + jd8520t.sellPrice);
   assert.equal(res.removedEquipment, null);
+
+  // Legacy saved shed item without resalePrice still depreciates properly
+  const legacyItem = { purchasePrice: 100000, condition: 'New' };
+  assert.equal(getOwnedResalePrice(legacyItem), calculateResalePrice(100000, 'New'));
+  assert.equal(getOwnedResalePrice(legacyItem), 75000);
 
   // Simulate closing tab on Day 1 evening and reopening on Day 2 morning
   const reloaded = normalizeState(JSON.parse(JSON.stringify(state)));
   assert.equal(reloaded.farms[0].cash, state.farms[0].cash);
   assert.equal(reloaded.farms[0].equipment.length, 1);
+  assert.equal(reloaded.farms[0].equipment[0].resalePrice, expectedTrailerResale);
   assert.equal(reloaded.farms[0].bins.length, 4);
   assert.equal(reloaded.farms[0].ledger.length, 3);
 
-  // Sell trailer on Day 2 using Day 2 listing matched by modelId
+  // Sell owned trailer on Day 2 at its depreciated shed resale price -> net loss vs purchase
+  const ownedResale = getOwnedResalePrice(reloaded.farms[0].equipment[0]);
+  assert.ok(ownedResale < trailer.price);
   const day2Trailer = day2Listings.find((i) => i.modelId === 'average-grain-trailer');
-  res = sellEquipment(reloaded, 'farm-1', { ...day2Trailer, listingId: day2Trailer.id, dateStr: day2 });
+  res = sellEquipment(reloaded, 'farm-1', { ...day2Trailer, listingId: day2Trailer.id, price: ownedResale, dateStr: day2 });
   assert.equal(res.ok, true);
   state = res.state;
   const sellOwnedId = res.entry.id;
@@ -479,7 +505,7 @@ test('buyEquipment, sellEquipment, undo, and cross-day persistence work cleanly'
   assert.ok(res.removedEquipment);
   assert.equal(
     state.farms[0].cash,
-    500000 - trailer.price + jd8520t.price + day2Trailer.price
+    500000 - trailer.price + jd8520t.sellPrice + ownedResale
   );
 
   // Undo Day 2 sell -> restores item into shed and reverses cash
@@ -487,7 +513,7 @@ test('buyEquipment, sellEquipment, undo, and cross-day persistence work cleanly'
   assert.equal(res.ok, true);
   state = res.state;
   assert.equal(state.farms[0].equipment.length, 1);
-  assert.equal(state.farms[0].cash, 500000 - trailer.price + jd8520t.price);
+  assert.equal(state.farms[0].cash, 500000 - trailer.price + jd8520t.sellPrice);
 
   // Undo Day 1 sell unowned & buy trailer
   res = deleteLedgerEntry(state, 'farm-1', sellUnownedId);

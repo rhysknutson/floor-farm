@@ -1,4 +1,5 @@
 import { CROPS, CROP_MAP, getLocalDateStr } from './market.js';
+import { calculateResalePrice } from './equipment.js';
 
 export const DEFAULT_BUSHELS = 1100;
 export const DEFAULT_BIN_CAPACITY = 5500;
@@ -358,6 +359,16 @@ export function adjustCash(state, farmId, amount, kind, category = 'Equipment', 
   return { ok: true, state: next, entry };
 }
 
+export function getOwnedResalePrice(eq) {
+  if (!eq) return 0;
+  const purchase = Math.abs(Number(eq.purchasePrice) || 0);
+  const stored = Number(eq.resalePrice);
+  if (Number.isFinite(stored) && stored > 0 && (purchase <= 0 || stored < purchase)) {
+    return round2(stored);
+  }
+  return calculateResalePrice(purchase, eq.condition);
+}
+
 export function buyEquipment(
   state,
   farmId,
@@ -400,6 +411,7 @@ export function buyEquipment(
     condition: String(condition || 'Used').trim(),
     specs: String(specs || '').trim(),
     purchasePrice: absPrice,
+    resalePrice: calculateResalePrice(absPrice, String(condition || 'Used').trim()),
     purchasedAt: today,
   };
 

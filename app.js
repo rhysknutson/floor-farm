@@ -13,6 +13,7 @@ import {
   EQUIPMENT_BRANDS,
   BRAND_COLORS,
   DAILY_SALE_COUNT,
+  getResaleRate,
   getDailyEquipmentListings,
   searchEquipmentListings,
 } from './equipment.js';
@@ -35,6 +36,7 @@ import {
   adjustCash,
   buyEquipment,
   sellEquipment,
+  getOwnedResalePrice,
   setBinCount,
   updateBinMeta,
   logElevatorLoad,
@@ -894,7 +896,7 @@ function renderEquipmentTab() {
                   <div class="equip-price ${item.onSale ? 'sale-price' : ''}">${fmtMoneyShort(item.price)}</div>
                   ${item.onSale ? `<span class="equip-old-price">${fmtMoneyShort(item.regularPrice)}</span>` : ''}
                 </div>
-                <span class="muted small">${item.onSale ? "Today's Deal" : 'MarketBook Price'}</span>
+                <span class="muted small">${item.onSale ? "Today's Deal" : 'Lot Price'} • −${item.depreciationPct}% off lot</span>
               </div>
 
               <div class="equip-actions">
@@ -902,7 +904,7 @@ function renderEquipmentTab() {
                   Buy (−${fmtMoneyShort(item.price)})
                 </button>
                 <button type="button" class="btn btn-primary btn-sm" data-sell-listing="${esc(item.id)}">
-                  Sell (+${fmtMoneyShort(item.price)})
+                  Sell (+${fmtMoneyShort(item.sellPrice)})
                 </button>
               </div>
             </article>
@@ -913,7 +915,7 @@ function renderEquipmentTab() {
   }
 
   // My Equipment Shed view
-  const totalValue = owned.reduce((sum, eq) => sum + (Number(eq.purchasePrice) || 0), 0);
+  const totalValue = owned.reduce((sum, eq) => sum + getOwnedResalePrice(eq), 0);
   document.getElementById('shedTotalUnits').textContent = `${owned.length} unit${owned.length === 1 ? '' : 's'}`;
   document.getElementById('shedTotalValue').textContent = fmtMoneyShort(totalValue);
 
@@ -931,6 +933,10 @@ function renderEquipmentTab() {
       shedGrid.innerHTML = owned
         .map((eq) => {
           const brandColor = BRAND_COLORS[eq.brand] || '#4ade80';
+          const resale = getOwnedResalePrice(eq);
+          const dropPct = eq.purchasePrice > 0
+            ? Math.round((1 - resale / eq.purchasePrice) * 100)
+            : Math.round((1 - getResaleRate(eq.condition)) * 100);
           return `
             <article class="equip-card" style="--brand-color:${brandColor}">
               <div class="equip-card-top">
@@ -947,12 +953,15 @@ function renderEquipmentTab() {
               </div>
 
               <div class="equip-price-row">
-                <div class="equip-price">${fmtMoneyShort(eq.purchasePrice)}</div>
-                <span class="muted small">Value</span>
+                <div class="equip-price-stack">
+                  <div class="equip-price">${fmtMoneyShort(resale)}</div>
+                  <span class="muted small">Paid ${fmtMoneyShort(eq.purchasePrice)}</span>
+                </div>
+                <span class="muted small">Resale (−${dropPct}% off lot)</span>
               </div>
 
               <button type="button" class="btn btn-primary btn-sm full-width" data-sell-owned="${esc(eq.id)}">
-                Sell from Shed (+${fmtMoneyShort(eq.purchasePrice)})
+                Sell from Shed (+${fmtMoneyShort(resale)})
               </button>
             </article>
           `;
@@ -1373,7 +1382,7 @@ function wireEvents() {
       }
       saveState(res.state);
       renderAll();
-      showToast(`Bought ${item.title} for ${fmtMoneyShort(item.price)}!`);
+      showToast(`Bought ${item.title} for ${fmtMoneyShort(item.price)} (resale value now ${fmtMoneyShort(res.item.resalePrice)}).`);
       return;
     }
 
@@ -1391,7 +1400,7 @@ function wireEvents() {
         year: item.year,
         condition: item.condition,
         specs: item.specs,
-        price: item.price,
+        price: item.sellPrice,
         dateStr: todayStr,
       });
       if (!res.ok) {
@@ -1401,7 +1410,7 @@ function wireEvents() {
       saveState(res.state);
       renderAll();
       const extra = res.removedEquipment ? ' (removed from shed)' : '';
-      showToast(`Sold ${item.title} for +${fmtMoneyShort(item.price)}${extra}!`);
+      showToast(`Sold ${item.title} for +${fmtMoneyShort(item.sellPrice)}${extra}!`);
     }
   });
 
@@ -1417,6 +1426,7 @@ function wireEvents() {
     const farm = getActiveFarm(appState);
     const owned = (farm.equipment || []).find((eq) => eq.id === sellOwnedBtn.dataset.sellOwned);
     if (!owned) return;
+    const resale = getOwnedResalePrice(owned);
     const res = sellEquipment(appState, farm.id, {
       ownedId: owned.id,
       listingId: owned.listingId,
@@ -1427,7 +1437,7 @@ function wireEvents() {
       year: owned.year,
       condition: owned.condition,
       specs: owned.specs,
-      price: owned.purchasePrice,
+      price: resale,
       dateStr: todayStr,
     });
     if (!res.ok) {
@@ -1436,7 +1446,7 @@ function wireEvents() {
     }
     saveState(res.state);
     renderAll();
-    showToast(`Sold ${owned.title} from shed for +${fmtMoneyShort(owned.purchasePrice)}!`);
+    showToast(`Sold ${owned.title} from shed for +${fmtMoneyShort(resale)}!`);
   });
 
   // Bank & Equipment tab

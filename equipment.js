@@ -53,6 +53,8 @@ const DEALER_LOCATIONS = [
 
 const SALE_DISCOUNTS = [15, 20, 25, 30, 35];
 export const DAILY_SALE_COUNT = 10;
+export const RESALE_RATE_NEW = 0.75;
+export const RESALE_RATE_USED = 0.80;
 
 export const EQUIPMENT_MODELS = [
   // ===================== CASE IH (20) =====================
@@ -1339,6 +1341,21 @@ function roundMarketPrice(price) {
   return Math.round(price / 1000) * 1000;
 }
 
+export function getResaleRate(condition = 'Used') {
+  return condition === 'New' ? RESALE_RATE_NEW : RESALE_RATE_USED;
+}
+
+export function calculateResalePrice(buyPrice, condition = 'Used') {
+  const p = Math.abs(Number(buyPrice) || 0);
+  if (p <= 0) return 0;
+  const rate = getResaleRate(condition);
+  let resale = roundMarketPrice(p * rate);
+  if (resale >= p) {
+    resale = p > 100 ? Math.max(100, Math.floor(p * rate)) : Math.max(1, Math.floor(p * rate));
+  }
+  return resale;
+}
+
 function hashPair(a, b) {
   let h = (Math.imul(a | 0, 0x9e3779b1) ^ Math.imul(b | 0, 0x85ebca6b)) >>> 0;
   h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35) >>> 0;
@@ -1477,6 +1494,8 @@ export function getDailyEquipmentListings(dateStr = getLocalDateStr()) {
       const price = onSale
         ? roundMarketPrice(regularPrice * (1 - discountPct / 100))
         : regularPrice;
+      const sellPrice = calculateResalePrice(price, condition);
+      const depreciationPct = Math.round((1 - getResaleRate(condition)) * 100);
 
       const loc = DEALER_LOCATIONS[Math.floor(rng() * DEALER_LOCATIONS.length)];
       const usage = condition === 'New' && model.usageUnit === 'hrs'
@@ -1500,6 +1519,8 @@ export function getDailyEquipmentListings(dateStr = getLocalDateStr()) {
         location: loc,
         regularPrice,
         price,
+        sellPrice,
+        depreciationPct,
         onSale,
         discountPct: onSale ? discountPct : 0,
       });
