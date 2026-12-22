@@ -1728,7 +1728,7 @@ textarea:focus {
         <div class="section-head">
           <div>
             <h2>Today's Grain Elevator Bids</h2>
-            <p class="muted">Real Prairie average prices × 2.25, shifting automatically every calendar day.</p>
+            <p class="muted">Real Prairie average prices × 1.75, shifting automatically every calendar day.</p>
           </div>
           <div class="market-note-chip">Both brothers see the exact same daily prices</div>
         </div>
@@ -1794,9 +1794,9 @@ textarea:focus {
               <div id="loadPreview" class="preview-box">
                 <div>
                   <div id="loadPreviewTitle" class="preview-title">Payout to My Farm</div>
-                  <div id="loadPreviewSub" class="muted small">1,100 bu Soybeans @ $29.25/bu</div>
+                  <div id="loadPreviewSub" class="muted small">1,100 bu Soybeans @ $22.75/bu</div>
                 </div>
-                <div id="loadPreviewAmount" class="preview-amount">+$32,175.00</div>
+                <div id="loadPreviewAmount" class="preview-amount">+$25,025.00</div>
               </div>
 
               <button id="btnRecordLoad" type="submit" class="btn btn-primary btn-lg">
@@ -2409,14 +2409,14 @@ textarea:focus {
 
 // --- market.js ---
 const EPOCH_DATE = '2025-01-01';
-const PRICE_MULTIPLIER = 2.25;
+const PRICE_MULTIPLIER = 1.75;
 const CROPS = [
   {
     id: 'soybeans',
     name: 'Soybeans',
     short: 'Beans',
     realAvg: 13.0,
-    basePrice: 29.25,
+    basePrice: 22.75,
     color: '#84cc16',
     seed: 101,
   },
@@ -2425,7 +2425,7 @@ const CROPS = [
     name: 'Corn',
     short: 'Corn',
     realAvg: 5.5,
-    basePrice: 12.38,
+    basePrice: 9.63,
     color: '#facc15',
     seed: 202,
   },
@@ -2434,7 +2434,7 @@ const CROPS = [
     name: 'Wheat',
     short: 'Wheat',
     realAvg: 7.5,
-    basePrice: 16.88,
+    basePrice: 13.13,
     color: '#f59e0b',
     seed: 303,
   },
@@ -2443,7 +2443,7 @@ const CROPS = [
     name: 'Canola',
     short: 'Canola',
     realAvg: 15.5,
-    basePrice: 34.88,
+    basePrice: 27.13,
     color: '#fde047',
     seed: 404,
   },
@@ -2452,7 +2452,7 @@ const CROPS = [
     name: 'Oats',
     short: 'Oats',
     realAvg: 4.5,
-    basePrice: 10.13,
+    basePrice: 7.88,
     color: '#d6b37c',
     seed: 505,
   },
@@ -2461,7 +2461,7 @@ const CROPS = [
     name: 'Flax',
     short: 'Flax',
     realAvg: 17.0,
-    basePrice: 38.25,
+    basePrice: 29.75,
     color: '#60a5fa',
     seed: 606,
   },

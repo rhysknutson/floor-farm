@@ -60,16 +60,16 @@ import {
   hashPasscode,
 } from './store.js';
 
-test('all 6 crops have exact realAvg * 2.25 base prices anchored to Soybeans = $29.25', () => {
-  assert.equal(PRICE_MULTIPLIER, 2.25);
+test('all 6 crops have exact realAvg * 1.75 base prices anchored to Soybeans = $22.75', () => {
+  assert.equal(PRICE_MULTIPLIER, 1.75);
   assert.equal(CROPS.length, 6);
   const expected = {
-    soybeans: [13.0, 29.25],
-    corn: [5.5, 12.38],
-    wheat: [7.5, 16.88],
-    canola: [15.5, 34.88],
-    oats: [4.5, 10.13],
-    flax: [17.0, 38.25],
+    soybeans: [13.0, 22.75],
+    corn: [5.5, 9.63],
+    wheat: [7.5, 13.13],
+    canola: [15.5, 27.13],
+    oats: [4.5, 7.88],
+    flax: [17.0, 29.75],
   };
 
   for (const [id, [avg, base]] of Object.entries(expected)) {
