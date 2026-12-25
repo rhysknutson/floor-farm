@@ -362,8 +362,8 @@ test('bin capacity limits, overflow migration on load, spillover, auto-switch, a
   assert.match(plan.error, /500 bu open/);
 });
 
-test('equipment marketplace has all 111 models and 10 non-repeating daily sales', () => {
-  assert.equal(EQUIPMENT_MODELS.length, 111);
+test('equipment marketplace has all 114 models and 10 non-repeating daily sales', () => {
+  assert.equal(EQUIPMENT_MODELS.length, 114);
 
   // Check all 10 explicitly requested additions + 5 NH/Chevy additions + key photo items
   const requiredNames = [
@@ -385,6 +385,9 @@ test('equipment marketplace has all 111 models and 10 non-repeating daily sales'
     'Case Super M',
     'Case IH 580 4WD',
     'Case IH 595 Quadtrac',
+    'Steiger Bearcat KM225',
+    'Case 2670',
+    'International 4156',
     'Case AF11 Combine',
     'John Deere 9RX 710',
     'John Deere X9 1100 w/ Tracks',
@@ -416,7 +419,7 @@ test('equipment marketplace has all 111 models and 10 non-repeating daily sales'
   const dayA = getDailyEquipmentListings('2026-12-21');
   const dayB = getDailyEquipmentListings('2026-12-21');
   assert.deepEqual(dayA, dayB);
-  assert.equal(dayA.length, 222);
+  assert.equal(dayA.length, 228);
   assert.equal(RESALE_RATE_NEW, 0.75);
   assert.equal(RESALE_RATE_USED, 0.80);
 
@@ -462,6 +465,9 @@ test('equipment marketplace has all 111 models and 10 non-repeating daily sales'
     ['chevy c70', 'c70'],
     ['580 4wd', '580'],
     ['595 quadtrac', '595'],
+    ['km225', 'km225'],
+    ['case 2670', '2670'],
+    ['international 4156', '4156'],
   ];
   for (const [q, expected] of queries) {
     const found = searchEquipmentListings(dayA, { query: q });

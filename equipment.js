@@ -32,6 +32,8 @@ export const BRAND_COLORS = {
   'Western Star': '#475569',
   Peterbilt: '#b91c1c',
   'Farm Utility': '#64748b',
+  Steiger: '#84cc16',
+  International: '#dc2626',
 };
 
 const DEALER_LOCATIONS = [
@@ -1291,6 +1293,44 @@ export const EQUIPMENT_MODELS = [
     basePrice: 28000,
     specs: '366/427 Gas or Diesel • 16–18ft Grain Box • Hydraulic Hoist',
     usageUnit: 'km',
+    isClassic: true,
+  },
+
+  // ===================== CLASSIC 4WD TRACTORS (3) =====================
+  {
+    modelId: 'steiger-bearcat-km225',
+    name: 'Steiger Bearcat KM225',
+    aliases: 'steiger bearcat iv km225 km-225 225 4wd articulated classic green tractor',
+    brand: 'Steiger',
+    category: 'Tractors',
+    yearRange: [1983, 1985],
+    basePrice: 32000,
+    specs: '225 HP • 4WD Articulated • Cat 3306 • 20-Spd • Duals',
+    usageUnit: 'hrs',
+    isClassic: true,
+  },
+  {
+    modelId: 'case-2670',
+    name: 'Case 2670',
+    aliases: 'case ih 2670 traction king crab steer 4wd classic tractor',
+    brand: 'Case IH',
+    category: 'Tractors',
+    yearRange: [1974, 1979],
+    basePrice: 22000,
+    specs: '256 HP • 4WD Crab Steer • Traction King • 12-Spd PowerShift',
+    usageUnit: 'hrs',
+    isClassic: true,
+  },
+  {
+    modelId: 'international-4156',
+    name: 'International 4156',
+    aliases: 'international harvester ih 4156 4wd crab steer classic tractor',
+    brand: 'International',
+    category: 'Tractors',
+    yearRange: [1969, 1970],
+    basePrice: 24000,
+    specs: '140 PTO HP • 4WD Crab Steer • IH DT429 • 8-Spd • Vintage Classic',
+    usageUnit: 'hrs',
     isClassic: true,
   },
 
