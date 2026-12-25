@@ -31,6 +31,7 @@ import {
 } from './auctions.js';
 
 import {
+  APP_SYNC_VERSION,
   AUCTION_SYNC_CONFIG,
   normalizeRoomCode,
   getOrCreateClientId,
@@ -97,8 +98,14 @@ let priceHistory = getPriceHistory(currentMarketSlot.slotIdx, 14);
 let dailyListings = getDailyEquipmentListings(currentMarketSlot.slotIdx);
 let localClientId = getOrCreateClientId();
 let auctionSyncState = 'connecting'; // 'connecting' | 'online' | 'offline'
+let lastSyncError = '';
+let serverClockOffsetMs = 0;
 let auctionSyncInFlight = false;
 let lastRemoteSyncMs = 0;
+
+function getSyncedNowMs() {
+  return Date.now() + serverClockOffsetMs;
+}
 let currentAuctionSlot = getAuctionSlotInfo();
 let currentAuctionLots = getAuctionLotsForSlot(currentAuctionSlot.slotIdx);
 let lastAuctionCheckMs = Date.now();
@@ -466,13 +473,13 @@ function updateAuctionSyncPill() {
   const room = appState.auctions?.roomCode || AUCTION_SYNC_CONFIG.defaultRoom;
   pill.classList.remove('online', 'offline');
   if (auctionSyncState === 'online') {
-    pill.textContent = `● Live Sync (${room})`;
+    pill.textContent = `● Live Sync (${room}) • ${APP_SYNC_VERSION}`;
     pill.classList.add('online');
   } else if (auctionSyncState === 'offline') {
-    pill.textContent = 'Offline (Local Only)';
+    pill.textContent = `Offline (${lastSyncError || 'Local Only'}) • ${APP_SYNC_VERSION}`;
     pill.classList.add('offline');
   } else {
-    pill.textContent = 'Connecting…';
+    pill.textContent = `Connecting… • ${APP_SYNC_VERSION}`;
   }
 }
 
@@ -487,16 +494,25 @@ async function syncAuctionBidsFromServer({ silent = false } = {}) {
     const res = await fetchRemoteAuctionBids(roomCode, minSlotIdx);
     if (!res.ok) {
       auctionSyncState = 'offline';
+      lastSyncError = res.error || 'Error';
       updateAuctionSyncPill();
       if (!silent) showToast(`Auction sync offline (${res.error}). Local bidding still works.`, true);
       return;
     }
+    if (Number.isFinite(res.serverNowMs)) {
+      serverClockOffsetMs = res.serverNowMs - Date.now();
+    }
     auctionSyncState = 'online';
+    lastSyncError = '';
     const mergeRes = mergeRemoteAuctionBids(appState, res.rows, localClientId);
     let nextState = mergeRes.state;
-    const nowMs = Date.now();
+    const nowMs = getSyncedNowMs();
     const settledRes = settleExpiredAuctions(nextState, nowMs, localClientId);
     const stateChanged = mergeRes.changed || settledRes.settledNow.length > 0;
+
+    if (!silent) {
+      showToast(`Synced live bids for room "${roomCode}"!`);
+    }
 
     if (stateChanged) {
       saveState(settledRes.state);
@@ -1504,7 +1520,7 @@ function renderEquipmentTab() {
 
 function renderAuctionsTab() {
   const farm = getActiveFarm(appState);
-  const nowMs = Date.now();
+  const nowMs = getSyncedNowMs();
   const roomInput = document.getElementById('auctionRoomInput');
   if (roomInput && document.activeElement !== roomInput) {
     roomInput.value = appState.auctions?.roomCode || AUCTION_SYNC_CONFIG.defaultRoom;
@@ -2337,6 +2353,10 @@ function wireEvents() {
     syncAuctionBidsFromServer({ silent: false });
   });
 
+  document.getElementById('btnSyncAuctionsNow')?.addEventListener('click', () => {
+    syncAuctionBidsFromServer({ silent: false });
+  });
+
   document.getElementById('btnCopyRoomLink')?.addEventListener('click', async () => {
     const room = appState.auctions?.roomCode || AUCTION_SYNC_CONFIG.defaultRoom;
     const base = window.location.href.split('?')[0].split('#')[0];
@@ -2355,7 +2375,7 @@ function wireEvents() {
     const lotId = btn.dataset.quickBid;
     const lot = currentAuctionLots.find((l) => l.lotId === lotId);
     if (!lot) return;
-    const nowMs = Date.now();
+    const nowMs = getSyncedNowMs();
     const st = resolveAuctionLotState(lot, appState.auctions?.bids?.[lotId] || [], nowMs, localClientId);
     const farm = getActiveFarm(appState);
     const res = placeAuctionBid(appState, farm.id, lot, st.minNextBid, nowMs, localClientId);
@@ -2384,7 +2404,7 @@ function wireEvents() {
     const inp = form.querySelector('[data-custom-bid-input]');
     const amt = Number(inp?.value);
     const farm = getActiveFarm(appState);
-    const res = placeAuctionBid(appState, farm.id, lot, amt, Date.now(), localClientId);
+    const res = placeAuctionBid(appState, farm.id, lot, amt, getSyncedNowMs(), localClientId);
     if (!res.ok) {
       showToast(res.error, true);
       return;

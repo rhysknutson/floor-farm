@@ -894,6 +894,24 @@ test('multi-computer auctions allow two PCs (even same farmId) to outbid each ot
   assert.equal(mergeA2.changed, false);
   stateA = mergeA2.state;
 
+  // Clock-skew tolerance: even if another PC's clock is 2 minutes ahead of Computer A's nowMs,
+  // Computer A must still immediately show that competing bid!
+  const skewedFutureBid = {
+    clientId: 'pc-cousin',
+    farmId: 'farm-1',
+    farmName: "Cousin's Farm",
+    amount: bidB + lot.bidIncrement,
+    atMs: lot.startMs + 130000,
+  };
+  const skewedResolved = resolveAuctionLotState(
+    lot,
+    [...(stateA.auctions.bids[lot.lotId] || []), skewedFutureBid],
+    lot.startMs + 10000,
+    'pc-rhys'
+  );
+  assert.equal(skewedResolved.highBidder.name, "Cousin's Farm");
+  assert.equal(skewedResolved.currentBid, bidB + lot.bidIncrement);
+
   // After window closes: ONLY Computer B wins & pays; Computer A loses with $0 charged
   const settledA = settleExpiredAuctions(stateA, lot.endMs + 5000, 'pc-rhys');
   const settledB = settleExpiredAuctions(stateB, lot.endMs + 5000, 'pc-brother');

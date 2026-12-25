@@ -5,6 +5,7 @@ export const AUCTION_SYNC_CONFIG = {
   roomHeader: 'x-room-code',
 };
 
+export const APP_SYNC_VERSION = 'v13';
 export const CLIENT_ID_STORAGE_KEY = 'floor-farm-tracker.clientId';
 
 export function normalizeRoomCode(raw) {
@@ -50,7 +51,7 @@ export async function fetchRemoteAuctionBids(roomCode, minSlotIdx = 0) {
   const safeMinSlot = Math.max(0, Math.floor(Number(minSlotIdx) || 0));
   const endpoint =
     `${AUCTION_SYNC_CONFIG.url}/rest/v1/auction_bids` +
-    `?select=room_code,lot_id,slot_idx,bidder_client_id,farm_id,farm_name,amount,at_ms` +
+    `?select=room_code,lot_id,slot_idx,bidder_client_id,farm_id,farm_name,amount,at_ms,created_at` +
     `&slot_idx=gte.${safeMinSlot}` +
     `&order=at_ms.asc`;
 
@@ -63,8 +64,11 @@ export async function fetchRemoteAuctionBids(roomCode, minSlotIdx = 0) {
     if (!res.ok) {
       return { ok: false, error: `HTTP ${res.status}` };
     }
+    const dateHdr = res.headers?.get?.('date');
+    const parsedServerMs = dateHdr ? Date.parse(dateHdr) : NaN;
+    const serverNowMs = Number.isFinite(parsedServerMs) ? parsedServerMs : null;
     const rows = await res.json();
-    return { ok: true, rows: Array.isArray(rows) ? rows : [] };
+    return { ok: true, rows: Array.isArray(rows) ? rows : [], serverNowMs };
   } catch (err) {
     return { ok: false, error: err?.message || 'Network error' };
   }

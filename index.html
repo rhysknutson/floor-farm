@@ -5,15 +5,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>1/64 Floor Farm Tracker</title>
   <meta name="robots" content="noindex, nofollow" />
-  <link rel="stylesheet" href="styles.css?v=12" />
+  <link rel="stylesheet" href="styles.css?v=13" />
   <script type="importmap">
     {
       "imports": {
-        "./market.js": "./market.js?v=12",
-        "./equipment.js": "./equipment.js?v=12",
-        "./auctions.js": "./auctions.js?v=12",
-        "./auction-sync.js": "./auction-sync.js?v=12",
-        "./store.js": "./store.js?v=12"
+        "./market.js": "./market.js?v=13",
+        "./equipment.js": "./equipment.js?v=13",
+        "./auctions.js": "./auctions.js?v=13",
+        "./auction-sync.js": "./auction-sync.js?v=13",
+        "./store.js": "./store.js?v=13"
       }
     }
   </script>
@@ -579,6 +579,7 @@
             <label class="sr-only" for="auctionRoomInput">Auction Room Code</label>
             <input id="auctionRoomInput" type="text" placeholder="e.g. prairie-64" autocomplete="off" />
             <button type="submit" class="btn btn-secondary btn-sm">Join Room</button>
+            <button id="btnSyncAuctionsNow" type="button" class="btn btn-secondary btn-sm">Sync Now</button>
             <button id="btnCopyRoomLink" type="button" class="btn btn-primary btn-sm">Copy Invite Link</button>
           </form>
         </div>
@@ -851,6 +852,6 @@
   <!-- Toast -->
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
-  <script type="module" src="app.js?v=12"></script>
+  <script type="module" src="app.js?v=13"></script>
 </body>
 </html>

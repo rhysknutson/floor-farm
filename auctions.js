@@ -357,17 +357,22 @@ export function resolveAuctionLotState(lot, userBids = [], nowMs = Date.now(), d
 
   for (const ub of Array.isArray(userBids) ? userBids : []) {
     if (!ub || typeof ub !== 'object') continue;
-    const atMs = Number(ub.atMs) || 0;
+    const rawAtMs = Number(ub.atMs) || 0;
     const amt = Number(ub.amount) || 0;
-    if (atMs <= cutoff && amt > 0) {
-      events.push({ kind: 'user', atMs, bid: ub });
+    // Allow small clock skew across two PCs so a live player bid is never hidden
+    if (amt > 0 && rawAtMs > 0 && rawAtMs <= lot.endMs + 60000) {
+      const clampedAtMs = Math.max(lot.startMs, Math.min(rawAtMs, cutoff));
+      events.push({ kind: 'user', atMs: clampedAtMs, rawAtMs, bid: ub });
     }
   }
 
   // Chronological order; user bids break exact millisecond ties first
   events.sort((a, b) => {
     if (a.atMs !== b.atMs) return a.atMs - b.atMs;
-    if (a.kind === b.kind) return 0;
+    if (a.kind === b.kind) {
+      if (a.kind === 'user') return (a.rawAtMs || 0) - (b.rawAtMs || 0);
+      return 0;
+    }
     return a.kind === 'user' ? -1 : 1;
   });
 
