@@ -12,10 +12,12 @@ import {
   addDays,
   getDailyPrices,
   getDailyCommodityPrices,
+  getMarketSlotInfo,
   getMonthKey,
   listElapsedMonths,
   getPriceHistory,
   msUntilNextDay,
+  msUntilNext12HourSlot,
 } from './market.js';
 
 import {
@@ -91,65 +93,69 @@ test('all 6 crops have exact realAvg * 1.75 base prices anchored to Soybeans = $
   }
 });
 
-test('daily prices are deterministic, stay within bounds, and actually change every single day', () => {
-  const start = '2026-12-01';
-  const day1A = getDailyPrices(start);
-  const day1B = getDailyPrices(start);
-  assert.deepEqual(day1A, day1B);
+test('12-hour crop prices are deterministic, stay within bounds, and shift every 12 hours (AM vs PM)', () => {
+  const startSlot = getMarketSlotInfo(new Date(2026, 11, 1, 8, 0, 0)).slotIdx;
+  const slotA = getDailyPrices(startSlot);
+  const slotB = getDailyPrices(startSlot);
+  assert.deepEqual(slotA, slotB);
 
   const uniqueByCrop = Object.fromEntries(CROPS.map((c) => [c.id, new Set()]));
-  let prev = getDailyPrices(addDays(start, -1));
+  let prev = getDailyPrices(startSlot - 1);
 
   for (let i = 0; i < 30; i++) {
-    const dateStr = addDays(start, i);
-    const today = getDailyPrices(dateStr);
+    const slotIdx = startSlot + i;
+    const cur = getDailyPrices(slotIdx);
 
     for (const crop of CROPS) {
-      const p = today[crop.id].price;
+      const p = cur[crop.id].price;
       const min = crop.basePrice * 0.68 - 0.01;
       const max = crop.basePrice * 1.36 + 0.01;
-      assert.ok(p >= min && p <= max, `${crop.id} out of bounds on ${dateStr}: ${p}`);
+      assert.ok(p >= min && p <= max, `${crop.id} out of bounds on slot ${slotIdx}: ${p}`);
       assert.notEqual(
         p,
         prev[crop.id].price,
-        `${crop.id} stayed flat on consecutive day ${dateStr}: ${p}`
+        `${crop.id} stayed flat on consecutive 12-hour slot ${slotIdx}: ${p}`
       );
-      assert.equal(today[crop.id].prevPrice, prev[crop.id].price);
+      assert.equal(cur[crop.id].prevPrice, prev[crop.id].price);
       assert.equal(
-        today[crop.id].delta,
-        Number((today[crop.id].price - prev[crop.id].price).toFixed(2))
+        cur[crop.id].delta,
+        Number((cur[crop.id].price - prev[crop.id].price).toFixed(2))
       );
       uniqueByCrop[crop.id].add(p);
     }
 
-    prev = today;
+    prev = cur;
   }
 
   for (const crop of CROPS) {
     assert.ok(
       uniqueByCrop[crop.id].size >= 10,
-      `${crop.id} had too little spread across 30 days: ${uniqueByCrop[crop.id].size}`
+      `${crop.id} had too little spread across 30 slots: ${uniqueByCrop[crop.id].size}`
     );
   }
 });
 
-test('getPriceHistory matches getDailyPrices for every day in the 14-day window', () => {
-  const target = '2026-12-21';
-  const history = getPriceHistory(target, 14);
+test('getPriceHistory matches getDailyPrices for every 12-hour slot in the window', () => {
+  const targetSlot = getMarketSlotInfo(new Date(2026, 11, 21, 14, 0, 0)).slotIdx;
+  const history = getPriceHistory(targetSlot, 14);
   for (const crop of CROPS) {
     const points = history[crop.id];
     assert.equal(points.length, 14);
-    assert.equal(points[13].dateStr, target);
+    assert.equal(points[13].slotIdx, targetSlot);
     for (const pt of points) {
-      const d = getDailyPrices(pt.dateStr);
+      const d = getDailyPrices(pt.slotIdx);
       assert.equal(pt.price, d[crop.id].price);
     }
   }
 });
 
-test('msUntilNextDay returns positive ms <= 24 hours', () => {
+test('msUntilNextDay <= 24h and msUntilNext12HourSlot <= 12h', () => {
   const ms = msUntilNextDay(new Date(2026, 11, 21, 15, 30, 0));
   assert.ok(ms > 0 && ms <= 86400000 + 100);
+  const ms12 = msUntilNext12HourSlot(new Date(2026, 11, 21, 15, 30, 0));
+  assert.ok(ms12 > 0 && ms12 <= 43200000 + 100);
+  const ms12Am = msUntilNext12HourSlot(new Date(2026, 11, 21, 8, 15, 0));
+  assert.ok(ms12Am > 0 && ms12Am <= 43200000 + 100);
 });
 
 test('farm switching, starting cash, equipment +/-, elevator & home bins flow', () => {
@@ -431,19 +437,20 @@ test('equipment marketplace has all 114 models and 10 non-repeating daily sales'
     assert.equal(item.depreciationPct, item.condition === 'New' ? 25 : 20);
   }
 
-  // Check 14 consecutive days: exactly DAILY_SALE_COUNT deals each day and ZERO repeat on consecutive days
+  // Check 14 consecutive 12-hour slots: exactly DAILY_SALE_COUNT deals each slot and ZERO repeat back-to-back
+  const saleStartSlot = getMarketSlotInfo(new Date(2026, 11, 15, 9, 0, 0)).slotIdx;
   let prevSaleModels = new Set();
   for (let i = 0; i < 14; i++) {
-    const dateStr = addDays('2026-12-15', i);
-    const listings = getDailyEquipmentListings(dateStr);
+    const slotIdx = saleStartSlot + i;
+    const listings = getDailyEquipmentListings(slotIdx);
     const sales = listings.filter((l) => l.onSale);
-    assert.equal(sales.length, DAILY_SALE_COUNT, `Expected ${DAILY_SALE_COUNT} sales on ${dateStr}`);
+    assert.equal(sales.length, DAILY_SALE_COUNT, `Expected ${DAILY_SALE_COUNT} sales on slot ${slotIdx}`);
 
     const saleModels = new Set();
     for (const s of sales) {
       assert.ok(s.price < s.regularPrice, `${s.title} sale price should be below regular price`);
       assert.ok(s.discountPct >= 15 && s.discountPct <= 35);
-      assert.ok(!prevSaleModels.has(s.modelId), `${s.modelId} repeated on consecutive day ${dateStr}`);
+      assert.ok(!prevSaleModels.has(s.modelId), `${s.modelId} repeated on consecutive 12-hour slot ${slotIdx}`);
       saleModels.add(s.modelId);
     }
     prevSaleModels = saleModels;
@@ -581,15 +588,16 @@ test('commodity daily prices (logs 2x, beef 2x, dairy cows & quota) are determin
   assert.equal(day1A.dairyCow.basePrice, 3200);
   assert.equal(day1A.dairyQuota.basePrice, 35000);
 
-  let prev = getDailyCommodityPrices(addDays('2026-12-01', -1));
+  const startComSlot = getMarketSlotInfo(new Date(2026, 11, 1, 9, 0, 0)).slotIdx;
+  let prev = getDailyCommodityPrices(startComSlot - 1);
   for (let i = 0; i < 14; i++) {
-    const today = getDailyCommodityPrices(addDays('2026-12-01', i));
+    const cur = getDailyCommodityPrices(startComSlot + i);
     for (const cfg of COMMODITIES) {
-      const p = today[cfg.id].price;
+      const p = cur[cfg.id].price;
       assert.ok(p >= cfg.basePrice * cfg.minRatio - cfg.step && p <= cfg.basePrice * cfg.maxRatio + cfg.step);
-      assert.notEqual(p, prev[cfg.id].price, `${cfg.id} should change day to day`);
+      assert.notEqual(p, prev[cfg.id].price, `${cfg.id} should change every 12-hour slot`);
     }
-    prev = today;
+    prev = cur;
   }
 
   assert.deepEqual(listElapsedMonths('2026-10', '2026-12'), ['2026-11', '2026-12']);

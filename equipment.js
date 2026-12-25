@@ -1,4 +1,4 @@
-import { dayIndexFromDateStr, getLocalDateStr, mulberry32 } from './market.js';
+import { dayIndexFromDateStr, getLocalDateStr, getMarketSlotInfo, resolveMarketSlotIdx, mulberry32 } from './market.js';
 
 export const EQUIPMENT_CATEGORIES = [
   'Tractors',
@@ -1491,8 +1491,8 @@ function getDailySaleModelSet(dayIdx) {
   return _saleSetCache.get(target);
 }
 
-export function getDailyEquipmentListings(dateStr = getLocalDateStr()) {
-  const dayIdx = dayIndexFromDateStr(dateStr);
+export function getDailyEquipmentListings(slotOrDate = getMarketSlotInfo().slotIdx) {
+  const dayIdx = resolveMarketSlotIdx(slotOrDate);
   const saleModelIndices = getDailySaleModelSet(dayIdx);
   const listings = [];
 

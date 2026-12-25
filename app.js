@@ -4,6 +4,8 @@ import {
   CROP_MAP,
   COMMODITIES,
   getLocalDateStr,
+  getMarketSlotInfo,
+  msUntilNext12HourSlot,
   getMonthKey,
   getDailyPrices,
   getDailyCommodityPrices,
@@ -78,10 +80,11 @@ let startupAutoDairyPaid = [];
 let startupSettledAuctions = [];
 let appState = loadState();
 let todayStr = getLocalDateStr();
-let dailyPrices = getDailyPrices(todayStr);
-let dailyCommodities = getDailyCommodityPrices(todayStr);
-let priceHistory = getPriceHistory(todayStr, 14);
-let dailyListings = getDailyEquipmentListings(todayStr);
+let currentMarketSlot = getMarketSlotInfo();
+let dailyPrices = getDailyPrices(currentMarketSlot.slotIdx);
+let dailyCommodities = getDailyCommodityPrices(currentMarketSlot.slotIdx);
+let priceHistory = getPriceHistory(currentMarketSlot.slotIdx, 14);
+let dailyListings = getDailyEquipmentListings(currentMarketSlot.slotIdx);
 let currentAuctionSlot = getAuctionSlotInfo();
 let currentAuctionLots = getAuctionLotsForSlot(currentAuctionSlot.slotIdx);
 let lastAuctionCheckMs = Date.now();
@@ -376,22 +379,26 @@ function checkLockState() {
   document.getElementById('lockScreen')?.classList.toggle('hidden', unlocked);
 }
 
-function refreshMarketIfNewDay() {
-  const nowStr = getLocalDateStr();
-  if (nowStr !== todayStr) {
-    todayStr = nowStr;
-    dailyPrices = getDailyPrices(todayStr);
-    dailyCommodities = getDailyCommodityPrices(todayStr);
-    priceHistory = getPriceHistory(todayStr, 14);
-    dailyListings = getDailyEquipmentListings(todayStr);
-    const autoRes = processAutoDairyPayouts(appState, todayStr);
-    if (autoRes.paid.length > 0) {
-      saveState(autoRes.state);
-      const total = autoRes.paid.reduce((s, p) => s + p.amount, 0);
-      showToast(`Monthly milk cheque auto-paid: +${fmtMoney(total)} (${autoRes.paid.length} payout${autoRes.paid.length === 1 ? '' : 's'})!`);
+function refreshMarketIfNewSlot() {
+  const nextSlot = getMarketSlotInfo();
+  if (nextSlot.slotIdx !== currentMarketSlot.slotIdx) {
+    const newDay = nextSlot.dateStr !== todayStr;
+    currentMarketSlot = nextSlot;
+    todayStr = nextSlot.dateStr;
+    dailyPrices = getDailyPrices(currentMarketSlot.slotIdx);
+    dailyCommodities = getDailyCommodityPrices(currentMarketSlot.slotIdx);
+    priceHistory = getPriceHistory(currentMarketSlot.slotIdx, 14);
+    dailyListings = getDailyEquipmentListings(currentMarketSlot.slotIdx);
+    if (newDay) {
+      const autoRes = processAutoDairyPayouts(appState, todayStr);
+      if (autoRes.paid.length > 0) {
+        saveState(autoRes.state);
+        const total = autoRes.paid.reduce((s, p) => s + p.amount, 0);
+        showToast(`Monthly milk cheque auto-paid: +${fmtMoney(total)} (${autoRes.paid.length} payout${autoRes.paid.length === 1 ? '' : 's'})!`);
+      }
     }
     renderAll();
-    showToast(`New day! Grain, livestock, log prices, and equipment sales updated for ${formatReadableDate(todayStr)}.`);
+    showToast(`New 12-hour market! Grain prices, livestock prices, and equipment sales updated (${currentMarketSlot.windowLabel}).`);
   }
 }
 
@@ -473,11 +480,11 @@ function checkAuctionProgress() {
 }
 
 function updateCountdown() {
-  refreshMarketIfNewDay();
+  refreshMarketIfNewSlot();
   const label = document.getElementById('marketDateLabel');
-  if (label) label.textContent = formatReadableDate(todayStr);
+  if (label) label.textContent = `${formatReadableDate(todayStr)} • ${currentMarketSlot.label}`;
 
-  const ms = msUntilNextDay();
+  const ms = msUntilNext12HourSlot();
   const totalSec = Math.floor(ms / 1000);
   const hh = String(Math.floor(totalSec / 3600)).padStart(2, '0');
   const mm = String(Math.floor((totalSec % 3600) / 60)).padStart(2, '0');
@@ -576,7 +583,7 @@ function renderCropBoard() {
         <div class="sparkline-wrap">${spark}</div>
 
         <div class="crop-card-foot">
-          <span>14-day trend</span>
+          <span>7-day trend (12h)</span>
           <span>1,100 bu = <strong>${fmtMoneyShort(info.load1100Value)}</strong></span>
         </div>
       </button>
@@ -1207,18 +1214,18 @@ function renderEquipmentTab() {
 
   const saleTitle = document.getElementById('dailySalesTitle');
   if (saleTitle) {
-    saleTitle.textContent = `Today's Daily Equipment Sales (${formatReadableDate(todayStr)})`;
+    saleTitle.textContent = `12-Hour Equipment Sales (${formatReadableDate(todayStr)} • ${currentMarketSlot.label})`;
   }
   const saleSub = document.getElementById('dailySalesSub');
   if (saleSub) {
-    saleSub.textContent = `${saleCountToday} vehicles are discounted 15%–35% today — different vehicles go on sale every day at midnight.`;
+    saleSub.textContent = `${saleCountToday} vehicles are discounted 15%–35% right now — rotates every 12 hours at noon & midnight.`;
   }
   const saleBtn = document.getElementById('btnToggleSaleOnly');
   if (saleBtn) {
     saleBtn.classList.toggle('active', equipOnSaleOnly);
     saleBtn.textContent = equipOnSaleOnly
-      ? `Showing Today's Sales Only (${saleCountToday}) — Show All`
-      : `Show Only Today's Sales (${saleCountToday})`;
+      ? `Showing Current Sales Only (${saleCountToday}) — Show All`
+      : `Show Only Current Sales (${saleCountToday})`;
   }
 
   document.querySelectorAll('[data-equip-view]').forEach((btn) => {

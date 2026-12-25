@@ -5,14 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>1/64 Floor Farm Tracker</title>
   <meta name="robots" content="noindex, nofollow" />
-  <link rel="stylesheet" href="styles.css?v=10" />
+  <link rel="stylesheet" href="styles.css?v=11" />
   <script type="importmap">
     {
       "imports": {
-        "./market.js": "./market.js?v=10",
-        "./equipment.js": "./equipment.js?v=10",
-        "./auctions.js": "./auctions.js?v=10",
-        "./store.js": "./store.js?v=10"
+        "./market.js": "./market.js?v=11",
+        "./equipment.js": "./equipment.js?v=11",
+        "./auctions.js": "./auctions.js?v=11",
+        "./store.js": "./store.js?v=11"
       }
     }
   </script>
@@ -116,10 +116,10 @@
       <section id="tab-elevator" class="tab-panel active" role="tabpanel">
         <div class="section-head">
           <div>
-            <h2>Today's Grain Elevator Bids</h2>
-            <p class="muted">Real Prairie average prices × 1.75, shifting automatically every calendar day.</p>
+            <h2>Current Grain Elevator Bids</h2>
+            <p class="muted">Real Prairie average prices × 1.75, shifting automatically every 12 hours (noon &amp; midnight).</p>
           </div>
-          <div class="market-note-chip">Both brothers see the exact same daily prices</div>
+          <div class="market-note-chip">Both brothers see the exact same 12-hour prices</div>
         </div>
 
         <div id="cropBoardGrid" class="crop-grid"></div>
@@ -292,9 +292,9 @@
         <div class="section-head">
           <div>
             <h2>Logs, Beef Cows &amp; Dairy</h2>
-            <p class="muted">Timber logs &amp; beef cows pay Prairie average × 2 (shifting daily). Enable dairy cows for monthly milk cheques &amp; quota on sale.</p>
+            <p class="muted">Timber logs &amp; beef cows pay Prairie average × 2 (shifting every 12 hours). Enable dairy cows for monthly milk cheques &amp; quota on sale.</p>
           </div>
-          <div class="market-note-chip">Daily prices match for both brothers</div>
+          <div class="market-note-chip">12-hour prices match for both brothers</div>
         </div>
 
         <div id="commodityBoardGrid" class="commodity-grid"></div>
@@ -494,8 +494,8 @@
         <div id="equipBrowseView">
           <div class="daily-sales-banner">
             <div class="daily-sales-info">
-              <div class="daily-sales-title" id="dailySalesTitle">Today's Daily Equipment Sales</div>
-              <div class="muted small" id="dailySalesSub">10 different vehicles are discounted 15%–35% every day — rotates automatically at midnight.</div>
+              <div class="daily-sales-title" id="dailySalesTitle">12-Hour Equipment Sales</div>
+              <div class="muted small" id="dailySalesSub">10 different vehicles are discounted 15%–35% every 12 hours — rotates automatically at noon &amp; midnight.</div>
             </div>
             <button id="btnToggleSaleOnly" type="button" class="btn btn-sale btn-sm">
               Show Only Today's Sales (10)
@@ -837,6 +837,6 @@
   <!-- Toast -->
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
-  <script type="module" src="app.js?v=10"></script>
+  <script type="module" src="app.js?v=11"></script>
 </body>
 </html>

@@ -159,9 +159,54 @@ function getSignal(price, basePrice) {
   return 'NORMAL';
 }
 
-export function getDailyPrices(dateStr = getLocalDateStr()) {
-  const idx = dayIndexFromDateStr(dateStr);
-  const effectiveIdx = Math.max(1, idx);
+export function getMarketSlotInfo(now = new Date()) {
+  const d = now instanceof Date ? now : new Date(now);
+  const dateStr = getLocalDateStr(d);
+  const dayIdx = dayIndexFromDateStr(dateStr);
+  const half = d.getHours() >= 12 ? 1 : 0;
+  const slotIdx = Math.max(0, dayIdx * 2 + half);
+  const [y, m, day] = dateStr.split('-').map(Number);
+  const startHour = half === 0 ? 0 : 12;
+  const startMs = new Date(y, m - 1, day, startHour, 0, 0, 0).getTime();
+  const endMs = new Date(y, m - 1, day, startHour + 12, 0, 0, 0).getTime();
+  return {
+    slotIdx,
+    dateStr,
+    half,
+    label: half === 0 ? 'AM Market' : 'PM Market',
+    windowLabel: half === 0 ? '12:00 AM – 12:00 PM' : '12:00 PM – 12:00 AM',
+    startMs,
+    endMs,
+  };
+}
+
+export function resolveMarketSlotIdx(slotOrDate) {
+  if (typeof slotOrDate === 'number' && Number.isFinite(slotOrDate)) {
+    return Math.max(1, Math.floor(slotOrDate));
+  }
+  if (slotOrDate instanceof Date) {
+    return Math.max(1, getMarketSlotInfo(slotOrDate).slotIdx);
+  }
+  if (typeof slotOrDate === 'string') {
+    const trimmed = slotOrDate.trim();
+    const match = trimmed.match(/^(\d{4}-\d{2}-\d{2})-(AM|PM)$/i);
+    if (match) {
+      const half = match[2].toUpperCase() === 'PM' ? 1 : 0;
+      return Math.max(1, dayIndexFromDateStr(match[1]) * 2 + half);
+    }
+    return Math.max(1, dayIndexFromDateStr(trimmed) * 2);
+  }
+  return Math.max(1, getMarketSlotInfo(new Date()).slotIdx);
+}
+
+export function msUntilNext12HourSlot(now = new Date()) {
+  const nowMs = now instanceof Date ? now.getTime() : Number(now);
+  const info = getMarketSlotInfo(new Date(nowMs));
+  return Math.max(0, info.endMs - nowMs);
+}
+
+export function getDailyPrices(slotOrDate = getMarketSlotInfo().slotIdx) {
+  const effectiveIdx = resolveMarketSlotIdx(slotOrDate);
   const result = {};
 
   for (const crop of CROPS) {
@@ -185,21 +230,23 @@ export function getDailyPrices(dateStr = getLocalDateStr()) {
   return result;
 }
 
-export function getPriceHistory(dateStr = getLocalDateStr(), days = 14) {
-  const count = Math.max(2, Math.round(days));
-  const endIdx = Math.max(1, dayIndexFromDateStr(dateStr));
-  const startIdx = Math.max(0, endIdx - (count - 1));
+export function getPriceHistory(slotOrDate = getMarketSlotInfo().slotIdx, periods = 14) {
+  const count = Math.max(2, Math.round(periods));
+  const endIdx = resolveMarketSlotIdx(slotOrDate);
   const result = {};
 
   for (const crop of CROPS) {
     const series = computeCropSeries(crop, endIdx);
     const points = [];
     for (let i = 0; i < count; i++) {
-      const targetDayIdx = endIdx - (count - 1 - i);
-      const safeIdx = Math.max(0, targetDayIdx);
-      const dStr = addDays(EPOCH_DATE, safeIdx);
+      const targetSlotIdx = endIdx - (count - 1 - i);
+      const safeIdx = Math.max(0, targetSlotIdx);
+      const dStr = addDays(EPOCH_DATE, Math.floor(safeIdx / 2));
+      const half = safeIdx % 2;
       points.push({
+        slotIdx: safeIdx,
         dateStr: dStr,
+        half,
         price: series[safeIdx],
       });
     }
@@ -314,9 +361,8 @@ function computeCommoditySeries(cfg, maxDayIdx) {
   return prices;
 }
 
-export function getDailyCommodityPrices(dateStr = getLocalDateStr()) {
-  const idx = dayIndexFromDateStr(dateStr);
-  const effectiveIdx = Math.max(1, idx);
+export function getDailyCommodityPrices(slotOrDate = getMarketSlotInfo().slotIdx) {
+  const effectiveIdx = resolveMarketSlotIdx(slotOrDate);
   const result = {};
 
   for (const cfg of COMMODITIES) {
