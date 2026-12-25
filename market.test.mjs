@@ -30,6 +30,14 @@ import {
 } from './equipment.js';
 
 import {
+  AUCTION_LOT_COUNT,
+  getAuctionSlotInfo,
+  getAuctionLotsForSlot,
+  resolveAuctionLotState,
+  msUntilAuctionSlotEnd,
+} from './auctions.js';
+
+import {
   createDefaultState,
   normalizeState,
   rebalanceStateOverflow,
@@ -55,6 +63,8 @@ import {
   collectDairyMilk,
   processAutoDairyPayouts,
   sellDairyCows,
+  placeAuctionBid,
+  settleExpiredAuctions,
   deleteLedgerEntry,
   getFarmStats,
   hashPasscode,
@@ -678,4 +688,141 @@ test('sellLogs, sellBeefCows, dairy monthly payouts, dairy quota sales, and undo
   assert.equal(res.entry.amount, 6400);
   assert.equal(res.state.farms[0].dairy.cows, 18);
   assert.equal(getMonthKey('2026-12-22'), '2026-12');
+});
+
+test('12-hour auctions rotate 5 unique lots with zero back-to-back repeats and strict anti-cheat AI budgets', () => {
+  const slotInfo = getAuctionSlotInfo(new Date(2026, 11, 24, 15, 30, 0));
+  assert.equal(slotInfo.half, 1);
+  assert.equal(slotInfo.label, '12:00 PM – 12:00 AM');
+  assert.ok(msUntilAuctionSlotEnd(new Date(2026, 11, 24, 15, 30, 0)) > 0);
+
+  const lotsA = getAuctionLotsForSlot(slotInfo.slotIdx);
+  const lotsB = getAuctionLotsForSlot(slotInfo.slotIdx);
+  assert.deepEqual(lotsA, lotsB);
+  assert.equal(lotsA.length, AUCTION_LOT_COUNT);
+
+  let prevModels = new Set();
+  let sleeperLot = null;
+  let activeLot = null;
+
+  for (let offset = 0; offset < 20; offset++) {
+    const lots = getAuctionLotsForSlot(slotInfo.slotIdx + offset);
+    assert.equal(lots.length, 5);
+    const curModels = new Set();
+    for (const l of lots) {
+      assert.ok(!prevModels.has(l.modelId), `model ${l.modelId} repeated back-to-back`);
+      assert.ok(!curModels.has(l.modelId), `duplicate model ${l.modelId} in same slot`);
+      curModels.add(l.modelId);
+
+      if (l.demandTier === 'sleeper') {
+        assert.equal(l.aiBidders.length, 0);
+        if (!sleeperLot) sleeperLot = l;
+      } else {
+        assert.ok(l.aiBidders.length >= 1);
+        const topMax = Math.max(...l.aiBidders.map((a) => a.maxBid));
+        if (!activeLot && topMax >= l.openingBid + l.bidIncrement * 2 && l.aiBidders[0].checkIns.length >= 2) {
+          activeLot = l;
+        }
+        // Strict anti-cheat check: bidding above every AI's secret maxBid guarantees NO AI ever outbids
+        const aboveAll = topMax + l.bidIncrement;
+        const userBid = [{ farmId: 'farm-1', farmName: 'My Farm', amount: aboveAll, atMs: l.startMs + 1000 }];
+        const endState = resolveAuctionLotState(l, userBid, l.endMs);
+        assert.equal(endState.highBidder.isUser, true);
+        assert.equal(endState.currentBid, aboveAll);
+      }
+    }
+    prevModels = curModels;
+  }
+
+  // Sleeper lot: 0 AIs, single opening bid wins cleanly
+  assert.ok(sleeperLot, 'expected at least one sleeper lot across 20 slots');
+  const sleeperEnd = resolveAuctionLotState(
+    sleeperLot,
+    [{ farmId: 'farm-1', farmName: 'My Farm', amount: sleeperLot.openingBid, atMs: sleeperLot.startMs + 60000 }],
+    sleeperLot.endMs
+  );
+  assert.equal(sleeperEnd.highBidder.isUser, true);
+  assert.equal(sleeperEnd.currentBid, sleeperLot.openingBid);
+  assert.equal(sleeperEnd.bidCount, 1);
+
+  // Outbid & re-bid timeline check
+  assert.ok(activeLot, 'expected an active lot across 20 slots');
+  const topAi = activeLot.aiBidders.reduce((best, cur) => (cur.maxBid > best.maxBid ? cur : best));
+  const firstCheckIn = Math.min(...topAi.checkIns);
+  const t1 = activeLot.startMs + 1000;
+  assert.ok(firstCheckIn > t1);
+
+  const userBid1 = [{ farmId: 'farm-1', farmName: 'My Farm', amount: activeLot.openingBid, atMs: t1 }];
+  const atT1 = resolveAuctionLotState(activeLot, userBid1, t1);
+  assert.equal(atT1.highBidder.isUser, true);
+
+  // After AI checks in, AI outbids user if openingBid + inc <= topAi.maxBid
+  const afterAi = resolveAuctionLotState(activeLot, userBid1, firstCheckIn + 1000);
+  assert.equal(afterAi.highBidder.isUser, false);
+
+  // User re-bids above ALL AIs' secret maxBid -> holds the win through endMs
+  const topMax = Math.max(...activeLot.aiBidders.map((a) => a.maxBid));
+  const userBids2 = [
+    ...userBid1,
+    { farmId: 'farm-1', farmName: 'My Farm', amount: topMax + activeLot.bidIncrement, atMs: firstCheckIn + 2000 },
+  ];
+  const atClose = resolveAuctionLotState(activeLot, userBids2, activeLot.endMs);
+  assert.equal(atClose.highBidder.isUser, true);
+  assert.equal(atClose.currentBid, topMax + activeLot.bidIncrement);
+});
+
+test('placeAuctionBid, settleExpiredAuctions (win + loss), and Undo work cleanly', () => {
+  const pastLots = getAuctionLotsForSlot(100);
+  const winLot = pastLots[0];
+  const loseLot = pastLots[1];
+  const winBidAmt = Math.max(
+    winLot.openingBid,
+    (winLot.aiBidders.length > 0 ? Math.max(...winLot.aiBidders.map((a) => a.maxBid)) : winLot.openingBid) + winLot.bidIncrement
+  );
+
+  let state = createDefaultState();
+  state = setCashBalance(state, 'farm-1', 1000000, 'Start').state;
+
+  // Bid to win lot 0
+  let res = placeAuctionBid(state, 'farm-1', winLot, winBidAmt, winLot.startMs + 5000);
+  assert.equal(res.ok, true);
+  state = res.state;
+  // Active bid does NOT deduct cash yet
+  assert.equal(state.farms[0].cash, 1000000);
+  // Cannot outbid self
+  const selfRes = placeAuctionBid(state, 'farm-1', winLot, winBidAmt + winLot.bidIncrement, winLot.startMs + 6000);
+  assert.equal(selfRes.ok, false);
+
+  // Bid low on lot 1 (if it has an AI above openingBid, it loses; otherwise skip lose assertion)
+  const hasStrongAi = loseLot.aiBidders.some((a) => a.maxBid >= loseLot.openingBid + loseLot.bidIncrement);
+  if (hasStrongAi) {
+    res = placeAuctionBid(state, 'farm-1', loseLot, loseLot.openingBid, loseLot.startMs + 5000);
+    assert.equal(res.ok, true);
+    state = res.state;
+  }
+
+  // Simulate closing tab and reopening after auction window ends
+  const reloaded = normalizeState(JSON.parse(JSON.stringify(state)));
+  const settled = settleExpiredAuctions(reloaded, winLot.endMs + 10000);
+  state = settled.state;
+
+  const winRec = state.auctions.settled[winLot.lotId];
+  assert.equal(winRec.outcome, 'won');
+  assert.equal(winRec.finalBid, winBidAmt);
+  assert.equal(state.farms[0].cash, 1000000 - winBidAmt);
+  assert.equal(state.farms[0].equipment.length, 1);
+  assert.ok(state.farms[0].equipment[0].resalePrice < winBidAmt);
+  assert.equal(state.farms[0].ledger[0].category, 'Won Auction');
+
+  if (hasStrongAi) {
+    const loseRec = state.auctions.settled[loseLot.lotId];
+    assert.equal(loseRec.outcome, 'lost');
+    assert.equal(loseRec.entryId, null);
+  }
+
+  // Undo won auction restores cash and removes machine from shed
+  const undo = deleteLedgerEntry(state, 'farm-1', winRec.entryId);
+  assert.equal(undo.ok, true);
+  assert.equal(undo.state.farms[0].cash, 1000000);
+  assert.equal(undo.state.farms[0].equipment.length, 0);
 });

@@ -5,13 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>1/64 Floor Farm Tracker</title>
   <meta name="robots" content="noindex, nofollow" />
-  <link rel="stylesheet" href="styles.css?v=8" />
+  <link rel="stylesheet" href="styles.css?v=9" />
   <script type="importmap">
     {
       "imports": {
-        "./market.js": "./market.js?v=8",
-        "./equipment.js": "./equipment.js?v=8",
-        "./store.js": "./store.js?v=8"
+        "./market.js": "./market.js?v=9",
+        "./equipment.js": "./equipment.js?v=9",
+        "./auctions.js": "./auctions.js?v=9",
+        "./store.js": "./store.js?v=9"
       }
     }
   </script>
@@ -100,6 +101,10 @@
       <button class="tab" data-tab="equipment" role="tab" aria-selected="false" type="button">
         Equipment Market
         <span id="tabEquipBadge" class="tab-badge">0</span>
+      </button>
+      <button class="tab" data-tab="auctions" role="tab" aria-selected="false" type="button">
+        Auctions
+        <span id="tabAuctionBadge" class="tab-badge">5</span>
       </button>
       <button class="tab" data-tab="bank" role="tab" aria-selected="false" type="button">
         Bank &amp; Equipment
@@ -550,6 +555,31 @@
         </div>
       </section>
 
+      <!-- TAB: LIVE 12-HOUR AUCTIONS -->
+      <section id="tab-auctions" class="tab-panel" role="tabpanel">
+        <div class="section-head">
+          <div>
+            <h2>Live 12-Hour Equipment Auctions</h2>
+            <p class="muted">5 new machines every 12 hours. Competing farm bidders have fixed secret max budgets — they never raise their limit just because you bid.</p>
+          </div>
+          <div class="auction-timer-pill">
+            <span id="auctionSlotLabel">12-Hour Block</span>
+            <span class="dot-sep">•</span>
+            <strong id="auctionCountdown">Closes in --:--:--</strong>
+          </div>
+        </div>
+
+        <div id="auctionGrid" class="auction-grid"></div>
+
+        <section id="auctionResultsSection" class="card hidden" style="margin-top:16px">
+          <div class="card-head">
+            <h3>Recent Auction Results</h3>
+            <span class="muted small">Won machines are automatically sent to My Equipment Shed</span>
+          </div>
+          <div id="auctionResultsList" class="stack-sm"></div>
+        </section>
+      </section>
+
       <!-- TAB 4: BANK & EQUIPMENT -->
       <section id="tab-bank" class="tab-panel" role="tabpanel">
         <div class="bank-top-grid">
@@ -807,6 +837,6 @@
   <!-- Toast -->
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
-  <script type="module" src="app.js?v=8"></script>
+  <script type="module" src="app.js?v=9"></script>
 </body>
 </html>

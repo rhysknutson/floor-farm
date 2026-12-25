@@ -22,6 +22,13 @@ import {
 } from './equipment.js';
 
 import {
+  getAuctionSlotInfo,
+  getAuctionLotsForSlot,
+  resolveAuctionLotState,
+  msUntilAuctionSlotEnd,
+} from './auctions.js';
+
+import {
   DEFAULT_BUSHELS,
   DEFAULT_BIN_CAPACITY,
   STORAGE_KEY,
@@ -52,6 +59,8 @@ import {
   collectDairyMilk,
   processAutoDairyPayouts,
   sellDairyCows,
+  placeAuctionBid,
+  settleExpiredAuctions,
   deleteLedgerEntry,
   getFarmStats,
   hashPasscode,
@@ -66,17 +75,32 @@ const CATEGORIES = {
 
 let startupOverflowMoves = [];
 let startupAutoDairyPaid = [];
+let startupSettledAuctions = [];
 let appState = loadState();
 let todayStr = getLocalDateStr();
 let dailyPrices = getDailyPrices(todayStr);
 let dailyCommodities = getDailyCommodityPrices(todayStr);
 let priceHistory = getPriceHistory(todayStr, 14);
 let dailyListings = getDailyEquipmentListings(todayStr);
+let currentAuctionSlot = getAuctionSlotInfo();
+let currentAuctionLots = getAuctionLotsForSlot(currentAuctionSlot.slotIdx);
+let lastAuctionCheckMs = Date.now();
+let prevOutbidLotIds = new Set();
 {
+  let changed = false;
   const autoRes = processAutoDairyPayouts(appState, todayStr);
   if (autoRes.paid.length > 0) {
     startupAutoDairyPaid = autoRes.paid;
     appState = autoRes.state;
+    changed = true;
+  }
+  const aucRes = settleExpiredAuctions(appState, Date.now());
+  if (aucRes.settledNow.length > 0) {
+    startupSettledAuctions = aucRes.settledNow;
+    appState = aucRes.state;
+    changed = true;
+  }
+  if (changed) {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
     } catch {
@@ -371,6 +395,83 @@ function refreshMarketIfNewDay() {
   }
 }
 
+function fmtAuctionTime(ms) {
+  return new Date(ms).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+}
+
+function getAuctionStatusCounts(farm, nowMs = Date.now()) {
+  let outbidCount = 0;
+  let winningCount = 0;
+  const outbidIds = new Set();
+  for (const lot of currentAuctionLots) {
+    const bids = appState.auctions?.bids?.[lot.lotId] || [];
+    const st = resolveAuctionLotState(lot, bids, nowMs);
+    const farmBid = st.userHighestBidByFarm[farm.id] || 0;
+    if (st.highBidder?.isUser && st.highBidder.farmId === farm.id) {
+      winningCount++;
+    } else if (farmBid > 0) {
+      outbidCount++;
+      outbidIds.add(lot.lotId);
+    }
+  }
+  return { outbidCount, winningCount, outbidIds };
+}
+
+function checkAuctionProgress() {
+  const nowMs = Date.now();
+  const nextSlot = getAuctionSlotInfo(new Date(nowMs));
+  let needsRender = false;
+
+  if (nextSlot.slotIdx !== currentAuctionSlot.slotIdx) {
+    currentAuctionSlot = nextSlot;
+    currentAuctionLots = getAuctionLotsForSlot(currentAuctionSlot.slotIdx);
+    prevOutbidLotIds = new Set();
+    needsRender = true;
+    showToast(`5 new auction lots are now live (${currentAuctionSlot.label})!`);
+  }
+
+  const settledRes = settleExpiredAuctions(appState, nowMs);
+  if (settledRes.settledNow.length > 0) {
+    saveState(settledRes.state);
+    needsRender = true;
+    for (const s of settledRes.settledNow) {
+      if (s.outcome === 'won') {
+        showToast(`Auction won! ${s.title} added to shed for ${fmtMoneyShort(s.finalBid)}!`);
+      } else {
+        showToast(`Auction ended: ${s.title} sold to ${s.winnerName} for ${fmtMoneyShort(s.finalBid)}.`);
+      }
+    }
+  }
+
+  if (nowMs - lastAuctionCheckMs >= 10000) {
+    lastAuctionCheckMs = nowMs;
+    const farm = getActiveFarm(appState);
+    const { outbidIds } = getAuctionStatusCounts(farm, nowMs);
+    for (const lotId of outbidIds) {
+      if (!prevOutbidLotIds.has(lotId)) {
+        const lot = currentAuctionLots.find((l) => l.lotId === lotId);
+        if (lot) {
+          const st = resolveAuctionLotState(lot, appState.auctions?.bids?.[lotId] || [], nowMs);
+          if (st.highBidder && !st.highBidder.isUser) {
+            showToast(`Outbid on ${lot.title}! ${st.highBidder.name} bid ${fmtMoneyShort(st.currentBid)}.`, true);
+          }
+        }
+      }
+    }
+    prevOutbidLotIds = outbidIds;
+    needsRender = true;
+  }
+
+  if (needsRender) {
+    renderHeader();
+    const activeEl = document.activeElement;
+    const typingInBid = activeEl && activeEl.matches('[data-custom-bid-input]');
+    if (activeTab === 'auctions' && !typingInBid) {
+      renderAuctionsTab();
+    }
+  }
+}
+
 function updateCountdown() {
   refreshMarketIfNewDay();
   const label = document.getElementById('marketDateLabel');
@@ -383,6 +484,18 @@ function updateCountdown() {
   const ss = String(totalSec % 60).padStart(2, '0');
   const cd = document.getElementById('marketCountdown');
   if (cd) cd.textContent = `New prices in ${hh}:${mm}:${ss}`;
+
+  const aucMs = msUntilAuctionSlotEnd();
+  const aucSec = Math.floor(aucMs / 1000);
+  const ah = String(Math.floor(aucSec / 3600)).padStart(2, '0');
+  const am = String(Math.floor((aucSec % 3600) / 60)).padStart(2, '0');
+  const as = String(aucSec % 60).padStart(2, '0');
+  const aucCd = document.getElementById('auctionCountdown');
+  if (aucCd) aucCd.textContent = `Closes in ${ah}:${am}:${as}`;
+  const aucLbl = document.getElementById('auctionSlotLabel');
+  if (aucLbl) aucLbl.textContent = currentAuctionSlot.label;
+
+  checkAuctionProgress();
 }
 
 function renderHeader() {
@@ -411,6 +524,21 @@ function renderHeader() {
 
   const equipBadge = document.getElementById('tabEquipBadge');
   if (equipBadge) equipBadge.textContent = String((farm.equipment || []).length);
+
+  const auctionBadge = document.getElementById('tabAuctionBadge');
+  if (auctionBadge) {
+    const { outbidCount, winningCount } = getAuctionStatusCounts(farm, Date.now());
+    auctionBadge.classList.remove('outbid-badge', 'winning-badge');
+    if (outbidCount > 0) {
+      auctionBadge.textContent = `OUTBID ×${outbidCount}`;
+      auctionBadge.classList.add('outbid-badge');
+    } else if (winningCount > 0) {
+      auctionBadge.textContent = `WIN ×${winningCount}`;
+      auctionBadge.classList.add('winning-badge');
+    } else {
+      auctionBadge.textContent = String(currentAuctionLots.length);
+    }
+  }
 }
 
 function renderCropBoard() {
@@ -1245,6 +1373,139 @@ function renderEquipmentTab() {
   }
 }
 
+function renderAuctionsTab() {
+  const farm = getActiveFarm(appState);
+  const nowMs = Date.now();
+  const grid = document.getElementById('auctionGrid');
+  if (grid) {
+    grid.innerHTML = currentAuctionLots
+      .map((lot) => {
+        const brandColor = BRAND_COLORS[lot.brand] || '#eab308';
+        const userBids = appState.auctions?.bids?.[lot.lotId] || [];
+        const st = resolveAuctionLotState(lot, userBids, nowMs);
+        const farmBid = st.userHighestBidByFarm[farm.id] || 0;
+        const isWinning = Boolean(st.highBidder?.isUser && st.highBidder.farmId === farm.id);
+        const isOutbid = !isWinning && farmBid > 0;
+
+        let cardClass = 'auction-card';
+        let statusBadge = '<span class="badge">NO BIDS YET</span>';
+        if (isWinning) {
+          cardClass += ' is-winning';
+          statusBadge = '<span class="badge badge-green">WINNING (YOU)</span>';
+        } else if (isOutbid) {
+          cardClass += ' is-outbid';
+          statusBadge = '<span class="badge badge-red">OUTBID!</span>';
+        } else if (st.highBidder) {
+          statusBadge = '<span class="badge badge-amber">AI LEADING</span>';
+        }
+
+        const displayPrice = st.currentBid > 0 ? st.currentBid : lot.openingBid;
+        const priceLabel = st.currentBid > 0 ? `Current Bid (${st.bidCount})` : 'Opening Bid';
+        const leaderLine = st.highBidder
+          ? `High bidder: <strong>${esc(st.highBidder.name)}</strong>`
+          : 'No bids yet — open cheap!';
+
+        const recentBids = st.history.slice(-4).reverse();
+        const historyHtml = recentBids.length > 0
+          ? `<div class="auction-history">
+               ${recentBids.map((h) => `
+                 <div class="auction-history-row ${h.isUser ? 'is-user' : ''}">
+                   <span>${esc(h.bidderName)} • ${esc(fmtAuctionTime(h.atMs))}</span>
+                   <strong>${fmtMoneyShort(h.amount)}</strong>
+                 </div>
+               `).join('')}
+             </div>`
+          : `<div class="auction-history"><div class="auction-history-row"><span>Be the first bidder on this lot!</span><span>+${fmtMoneyShort(lot.bidIncrement)} inc</span></div></div>`;
+
+        return `
+          <article class="${cardClass}" style="--brand-color:${brandColor}">
+            <div class="equip-card-top">
+              <span class="equip-brand-tag">${esc(lot.brand)} • ${esc(lot.category)}</span>
+              <div class="equip-badges">
+                ${statusBadge}
+                <span class="cond-badge ${getConditionBadgeClass(lot.condition)}">${esc(lot.condition)}</span>
+              </div>
+            </div>
+
+            <h4 class="equip-title">${esc(lot.title)}</h4>
+            <div class="equip-specs">${esc(lot.specs)}</div>
+
+            <div class="equip-meta-strip">
+              <span>${esc(lot.year)} • ${esc(lot.usage)}</span>
+              <span>${esc(lot.location)} • Est. ${fmtMoneyShort(lot.marketPrice)}</span>
+            </div>
+
+            <div class="auction-bid-box">
+              <div>
+                <div class="kpi-label">${esc(priceLabel)}</div>
+                <div class="auction-current-price">${fmtMoneyShort(displayPrice)}</div>
+              </div>
+              <div style="text-align:right">
+                <div class="small muted">${leaderLine}</div>
+                <div class="small muted">Next min: <strong>${fmtMoneyShort(st.minNextBid)}</strong> (+${fmtMoneyShort(lot.bidIncrement)})</div>
+              </div>
+            </div>
+
+            ${historyHtml}
+
+            <button
+              type="button"
+              class="btn ${isWinning ? 'btn-secondary' : 'btn-primary'} btn-sm full-width"
+              data-quick-bid="${esc(lot.lotId)}"
+              ${isWinning ? 'disabled' : ''}
+            >
+              ${isWinning ? "You're Winning!" : `Quick Bid ${fmtMoneyShort(st.minNextBid)}`}
+            </button>
+
+            <form class="auction-bid-form" data-custom-bid-form="${esc(lot.lotId)}">
+              <input
+                type="number"
+                min="${st.minNextBid}"
+                step="1"
+                placeholder="Custom bid ($${st.minNextBid.toLocaleString()}+)"
+                data-custom-bid-input="${esc(lot.lotId)}"
+                aria-label="Custom bid for ${esc(lot.title)}"
+                ${isWinning ? 'disabled' : ''}
+              />
+              <button type="submit" class="btn btn-secondary btn-sm" ${isWinning ? 'disabled' : ''}>Bid</button>
+            </form>
+          </article>
+        `;
+      })
+      .join('');
+  }
+
+  const resultsSection = document.getElementById('auctionResultsSection');
+  const resultsList = document.getElementById('auctionResultsList');
+  const settledRecords = Object.values(appState.auctions?.settled || {})
+    .sort((a, b) => String(b.settledAt || '').localeCompare(String(a.settledAt || '')));
+
+  resultsSection?.classList.toggle('hidden', settledRecords.length === 0);
+  if (resultsList && settledRecords.length > 0) {
+    resultsList.innerHTML = settledRecords
+      .map((rec) => {
+        const won = rec.outcome === 'won';
+        const badge = won
+          ? '<span class="badge badge-green">WON</span>'
+          : '<span class="badge badge-red">LOST</span>';
+        const info = won
+          ? `Won by <strong>${esc(rec.winnerName)}</strong> for ${fmtMoneyShort(rec.finalBid)} (est. ${fmtMoneyShort(rec.marketPrice)}) — added to Shed`
+          : `Sold to <strong>${esc(rec.winnerName)}</strong> for ${fmtMoneyShort(rec.finalBid)} (no charge to you)`;
+        return `
+          <div class="auction-result-row">
+            <div>
+              ${badge}
+              <strong style="margin-left:6px">${esc(rec.title)}</strong>
+              <span class="muted small" style="margin-left:8px">${esc(rec.category || '')}</span>
+            </div>
+            <div class="small muted">${info}</div>
+          </div>
+        `;
+      })
+      .join('');
+  }
+}
+
 function renderAll() {
   checkLockState();
   renderHeader();
@@ -1254,6 +1515,7 @@ function renderAll() {
   renderBinsTab();
   renderLivestockTab();
   renderEquipmentTab();
+  renderAuctionsTab();
   renderBankTab();
 }
 
@@ -1270,6 +1532,7 @@ function switchTab(tabId) {
   if (tabId === 'bins') renderBinsTab();
   if (tabId === 'livestock') renderLivestockTab();
   if (tabId === 'equipment') renderEquipmentTab();
+  if (tabId === 'auctions') renderAuctionsTab();
   if (tabId === 'bank') renderBankTab();
 }
 
@@ -1914,6 +2177,48 @@ function wireEvents() {
     showToast(`Sold ${owned.title} from shed for +${fmtMoneyShort(resale)}!`);
   });
 
+  // Live 12-Hour Auctions
+  document.getElementById('auctionGrid')?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-quick-bid]');
+    if (!btn) return;
+    const lotId = btn.dataset.quickBid;
+    const lot = currentAuctionLots.find((l) => l.lotId === lotId);
+    if (!lot) return;
+    const nowMs = Date.now();
+    const st = resolveAuctionLotState(lot, appState.auctions?.bids?.[lotId] || [], nowMs);
+    const farm = getActiveFarm(appState);
+    const res = placeAuctionBid(appState, farm.id, lot, st.minNextBid, nowMs);
+    if (!res.ok) {
+      showToast(res.error, true);
+      return;
+    }
+    saveState(res.state);
+    renderHeader();
+    renderAuctionsTab();
+    showToast(`Bid placed: ${fmtMoneyShort(res.bid.amount)} on ${lot.title}! Check back before closing.`);
+  });
+
+  document.getElementById('auctionGrid')?.addEventListener('submit', (e) => {
+    const form = e.target.closest('[data-custom-bid-form]');
+    if (!form) return;
+    e.preventDefault();
+    const lotId = form.dataset.customBidForm;
+    const lot = currentAuctionLots.find((l) => l.lotId === lotId);
+    if (!lot) return;
+    const inp = form.querySelector('[data-custom-bid-input]');
+    const amt = Number(inp?.value);
+    const farm = getActiveFarm(appState);
+    const res = placeAuctionBid(appState, farm.id, lot, amt, Date.now());
+    if (!res.ok) {
+      showToast(res.error, true);
+      return;
+    }
+    saveState(res.state);
+    renderHeader();
+    renderAuctionsTab();
+    showToast(`Custom bid placed: ${fmtMoneyShort(res.bid.amount)} on ${lot.title}!`);
+  });
+
   // Bank & Equipment tab
   document.getElementById('btnYearlyExpenses')?.addEventListener('click', () => {
     const farm = getActiveFarm(appState);
@@ -2228,6 +2533,15 @@ function init() {
   renderAll();
   updateCountdown();
   setInterval(updateCountdown, 1000);
+  if (startupSettledAuctions.length > 0) {
+    const wins = startupSettledAuctions.filter((s) => s.outcome === 'won');
+    if (wins.length > 0) {
+      showToast(`Auction win${wins.length === 1 ? '' : 's'}! ${wins.map((w) => w.title).join(', ')} added to your shed!`);
+    } else {
+      showToast(`${startupSettledAuctions.length} auction${startupSettledAuctions.length === 1 ? '' : 's'} ended — check Recent Auction Results.`);
+    }
+    startupSettledAuctions = [];
+  }
   if (startupAutoDairyPaid.length > 0) {
     const total = startupAutoDairyPaid.reduce((s, p) => s + p.amount, 0);
     startupAutoDairyPaid = [];

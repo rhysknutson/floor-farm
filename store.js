@@ -7,6 +7,7 @@ import {
   listElapsedMonths,
 } from './market.js';
 import { calculateResalePrice } from './equipment.js';
+import { getAuctionLotsForSlot, resolveAuctionLotState } from './auctions.js';
 
 export const DEFAULT_BUSHELS = 1100;
 export const DEFAULT_BIN_CAPACITY = 5500;
@@ -72,11 +73,40 @@ function createFarm(id, name, startingCash = 0, binCount = 4) {
   };
 }
 
+function normalizeAuctions(rawAuctions) {
+  const src = rawAuctions && typeof rawAuctions === 'object' ? rawAuctions : {};
+  const bids = {};
+  if (src.bids && typeof src.bids === 'object' && !Array.isArray(src.bids)) {
+    for (const [lotId, list] of Object.entries(src.bids)) {
+      if (Array.isArray(list)) {
+        bids[lotId] = list
+          .filter((b) => b && typeof b === 'object' && Number(b.amount) > 0 && Number(b.atMs) > 0)
+          .map((b) => ({
+            farmId: String(b.farmId || 'farm-1'),
+            farmName: String(b.farmName || 'My Farm'),
+            amount: round2(Number(b.amount)),
+            atMs: Math.round(Number(b.atMs)),
+          }));
+      }
+    }
+  }
+  const settled = {};
+  if (src.settled && typeof src.settled === 'object' && !Array.isArray(src.settled)) {
+    for (const [lotId, rec] of Object.entries(src.settled)) {
+      if (rec && typeof rec === 'object') {
+        settled[lotId] = { ...rec };
+      }
+    }
+  }
+  return { bids, settled };
+}
+
 export function createDefaultState() {
   return {
     version: 1,
     activeFarmId: 'farm-1',
     passcodeHash: null,
+    auctions: normalizeAuctions(null),
     farms: [
       createFarm('farm-1', 'My Farm', 0, 4),
       createFarm('farm-2', "Brother's Farm", 0, 4),
@@ -121,6 +151,7 @@ export function normalizeState(raw) {
     passcodeHash: typeof raw.passcodeHash === 'string' && raw.passcodeHash.length > 0
       ? raw.passcodeHash
       : null,
+    auctions: normalizeAuctions(raw.auctions),
     farms,
   };
 }
@@ -1060,6 +1091,136 @@ export function sellDairyCows(
   };
   farm.ledger.unshift(entry);
   return { ok: true, state: next, entry };
+}
+
+export function placeAuctionBid(state, farmId, lot, amount, nowMs = Date.now()) {
+  if (!lot || !lot.lotId) {
+    return { ok: false, state, error: 'Auction lot not found.' };
+  }
+  const ts = Number(nowMs) || Date.now();
+  if (ts >= lot.endMs) {
+    return { ok: false, state, error: 'This auction has already closed.' };
+  }
+  const bidAmt = Math.round(Number(amount));
+  if (!Number.isFinite(bidAmt) || bidAmt <= 0) {
+    return { ok: false, state, error: 'Enter a valid bid amount.' };
+  }
+
+  const next = cloneState(state);
+  const farm = findFarm(next, farmId);
+  if (!farm) return { ok: false, state, error: 'Farm not found.' };
+
+  next.auctions = normalizeAuctions(next.auctions);
+  const existing = Array.isArray(next.auctions.bids[lot.lotId]) ? next.auctions.bids[lot.lotId] : [];
+  const current = resolveAuctionLotState(lot, existing, ts);
+
+  if (current.highBidder && current.highBidder.isUser && current.highBidder.farmId === farm.id) {
+    return { ok: false, state, error: `${farm.name} is already the highest bidder on this lot.` };
+  }
+  if (bidAmt < current.minNextBid) {
+    return {
+      ok: false,
+      state,
+      error: `Minimum bid is $${current.minNextBid.toLocaleString()}.`,
+    };
+  }
+
+  const bidRecord = {
+    farmId: farm.id,
+    farmName: farm.name,
+    amount: bidAmt,
+    atMs: ts,
+  };
+  next.auctions.bids[lot.lotId] = [...existing, bidRecord];
+  const resolved = resolveAuctionLotState(lot, next.auctions.bids[lot.lotId], ts);
+  return { ok: true, state: next, resolved, bid: bidRecord };
+}
+
+export function settleExpiredAuctions(state, nowMs = Date.now()) {
+  const ts = Number(nowMs) || Date.now();
+  let next = cloneState(state);
+  next.auctions = normalizeAuctions(next.auctions);
+  const settledNow = [];
+
+  for (const [lotId, userBids] of Object.entries(next.auctions.bids)) {
+    if (next.auctions.settled[lotId]) continue;
+    const dashIdx = lotId.indexOf('-');
+    if (dashIdx <= 0) continue;
+    const slotIdx = Number(lotId.slice(0, dashIdx));
+    if (!Number.isFinite(slotIdx) || slotIdx < 0) continue;
+
+    const lots = getAuctionLotsForSlot(slotIdx);
+    const lot = lots.find((l) => l.lotId === lotId);
+    if (!lot || ts < lot.endMs) continue;
+
+    const finalState = resolveAuctionLotState(lot, userBids, lot.endMs);
+    if (finalState.highBidder && finalState.highBidder.isUser) {
+      const winnerFarmId = finalState.highBidder.farmId;
+      const winDate = getLocalDateStr(new Date(lot.endMs));
+      const buyRes = buyEquipment(next, winnerFarmId, {
+        listingId: lot.lotId,
+        modelId: lot.modelId,
+        title: lot.title,
+        brand: lot.brand,
+        category: lot.category,
+        year: lot.year,
+        condition: lot.condition,
+        specs: lot.specs,
+        price: finalState.currentBid,
+        dateStr: winDate,
+      });
+      if (buyRes.ok) {
+        next = buyRes.state;
+        const winFarm = findFarm(next, winnerFarmId);
+        if (winFarm && winFarm.ledger[0] && winFarm.ledger[0].id === buyRes.entry.id) {
+          winFarm.ledger[0].category = 'Won Auction';
+          winFarm.ledger[0].note = `${lot.title} (12-hr auction win)`;
+        }
+        const record = {
+          lotId,
+          slotIdx,
+          title: lot.title,
+          brand: lot.brand,
+          category: lot.category,
+          outcome: 'won',
+          winnerName: finalState.highBidder.name,
+          farmId: winnerFarmId,
+          finalBid: finalState.currentBid,
+          marketPrice: lot.marketPrice,
+          settledAt: new Date(ts).toISOString(),
+          entryId: buyRes.entry.id,
+        };
+        next.auctions.settled[lotId] = record;
+        settledNow.push(record);
+      }
+    } else {
+      const record = {
+        lotId,
+        slotIdx,
+        title: lot.title,
+        brand: lot.brand,
+        category: lot.category,
+        outcome: 'lost',
+        winnerName: finalState.highBidder ? finalState.highBidder.name : 'No Winner',
+        farmId: null,
+        finalBid: finalState.currentBid,
+        marketPrice: lot.marketPrice,
+        settledAt: new Date(ts).toISOString(),
+        entryId: null,
+      };
+      next.auctions.settled[lotId] = record;
+      settledNow.push(record);
+    }
+  }
+
+  // Keep latest 30 settled records to keep localStorage tidy
+  const settledEntries = Object.entries(next.auctions.settled);
+  if (settledEntries.length > 30) {
+    settledEntries.sort((a, b) => String(b[1].settledAt || '').localeCompare(String(a[1].settledAt || '')));
+    next.auctions.settled = Object.fromEntries(settledEntries.slice(0, 30));
+  }
+
+  return { state: next, settledNow };
 }
 
 export function deleteLedgerEntry(state, farmId, entryId) {
