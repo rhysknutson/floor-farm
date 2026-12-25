@@ -1633,6 +1633,63 @@ textarea:focus {
   font-variant-numeric: tabular-nums;
 }
 
+.auction-room-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  margin-bottom: 16px;
+}
+
+.auction-room-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.sync-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  background: rgba(156, 176, 162, 0.16);
+  color: var(--muted);
+}
+
+.sync-pill.online {
+  background: var(--green-soft);
+  color: var(--green);
+}
+
+.sync-pill.offline {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.badge-blue {
+  background: rgba(56, 189, 248, 0.16);
+  color: #38bdf8;
+}
+
+.auction-room-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.auction-room-form input {
+  width: 155px;
+  padding: 6px 10px;
+  font-size: 0.85rem;
+}
+
 .auction-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2334,6 +2391,19 @@ textarea:focus {
             <span class="dot-sep">•</span>
             <strong id="auctionCountdown">Closes in --:--:--</strong>
           </div>
+        </div>
+
+        <div class="card auction-room-bar">
+          <div class="auction-room-meta">
+            <span id="auctionSyncStatus" class="sync-pill">Connecting…</span>
+            <span class="muted small">Everyone using the same Room Code bids live against each other &amp; the AIs.</span>
+          </div>
+          <form id="auctionRoomForm" class="auction-room-form">
+            <label class="sr-only" for="auctionRoomInput">Auction Room Code</label>
+            <input id="auctionRoomInput" type="text" placeholder="e.g. prairie-64" autocomplete="off" />
+            <button type="submit" class="btn btn-secondary btn-sm">Join Room</button>
+            <button id="btnCopyRoomLink" type="button" class="btn btn-primary btn-sm">Copy Invite Link</button>
+          </form>
         </div>
 
         <div id="auctionGrid" class="auction-grid"></div>
@@ -4974,7 +5044,29 @@ function getAuctionLotsForSlot(slotIdx) {
 
   return lots;
 }
-function resolveAuctionLotState(lot, userBids = [], nowMs = Date.now()) {
+function mergeAuctionBidLists(localList = [], remoteList = [], defaultClientId = 'local') {
+  const seen = new Set();
+  const merged = [];
+  for (const list of [localList, remoteList]) {
+    if (!Array.isArray(list)) continue;
+    for (const b of list) {
+      if (!b || typeof b !== 'object') continue;
+      const amt = Math.round(Number(b.amount) || 0);
+      const atMs = Math.round(Number(b.atMs) || 0);
+      if (amt <= 0 || atMs <= 0) continue;
+      const clientId = String(b.clientId || b.bidder_client_id || defaultClientId);
+      const farmId = String(b.farmId || b.farm_id || 'farm-1');
+      const farmName = String(b.farmName || b.farm_name || 'My Farm');
+      const key = `${clientId}|${farmId}|${amt}|${atMs}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      merged.push({ clientId, farmId, farmName, amount: amt, atMs });
+    }
+  }
+  merged.sort((a, b) => a.atMs - b.atMs);
+  return merged;
+}
+function resolveAuctionLotState(lot, userBids = [], nowMs = Date.now(), defaultClientId = 'local') {
   const cutoff = Math.min(Number(nowMs) || Date.now(), lot.endMs);
   const events = [];
 
@@ -5006,6 +5098,7 @@ function resolveAuctionLotState(lot, userBids = [], nowMs = Date.now()) {
   let highBidder = null;
   const history = [];
   const userHighestBidByFarm = {};
+  const userHighestBidByKey = {};
 
   for (const ev of events) {
     const minNext = currentBid === 0 ? lot.openingBid : currentBid + lot.bidIncrement;
@@ -5013,25 +5106,30 @@ function resolveAuctionLotState(lot, userBids = [], nowMs = Date.now()) {
     if (ev.kind === 'user') {
       const b = ev.bid;
       const amt = Math.round(Number(b.amount) || 0);
+      const clientId = String(b.clientId || defaultClientId);
+      const farmId = String(b.farmId || 'farm-1');
+      const bidderKey = `${clientId}:${farmId}`;
       if (amt < minNext) continue;
-      if (highBidder && highBidder.isUser && highBidder.farmId === b.farmId) continue;
+      if (highBidder && highBidder.isUser && highBidder.clientId === clientId && highBidder.farmId === farmId) {
+        continue;
+      }
 
       currentBid = amt;
       highBidder = {
         name: String(b.farmName || 'My Farm'),
         isUser: true,
-        farmId: String(b.farmId),
+        farmId,
+        clientId,
       };
-      userHighestBidByFarm[highBidder.farmId] = Math.max(
-        userHighestBidByFarm[highBidder.farmId] || 0,
-        amt
-      );
+      userHighestBidByFarm[farmId] = Math.max(userHighestBidByFarm[farmId] || 0, amt);
+      userHighestBidByKey[bidderKey] = Math.max(userHighestBidByKey[bidderKey] || 0, amt);
       history.push({
         atMs: ev.atMs,
         amount: amt,
         bidderName: highBidder.name,
         isUser: true,
-        farmId: highBidder.farmId,
+        farmId,
+        clientId,
       });
     } else {
       const ai = ev.ai;
@@ -5045,6 +5143,7 @@ function resolveAuctionLotState(lot, userBids = [], nowMs = Date.now()) {
         name: ai.name,
         isUser: false,
         farmId: null,
+        clientId: null,
         aiId: ai.id,
       };
       history.push({
@@ -5053,13 +5152,19 @@ function resolveAuctionLotState(lot, userBids = [], nowMs = Date.now()) {
         bidderName: ai.name,
         isUser: false,
         farmId: null,
+        clientId: null,
       });
     }
   }
 
   const minNextBid = currentBid === 0 ? lot.openingBid : currentBid + lot.bidIncrement;
   const cleanHighBidder = highBidder
-    ? { name: highBidder.name, isUser: highBidder.isUser, farmId: highBidder.farmId }
+    ? {
+        name: highBidder.name,
+        isUser: highBidder.isUser,
+        farmId: highBidder.farmId,
+        clientId: highBidder.clientId || null,
+      }
     : null;
 
   return {
@@ -5070,9 +5175,115 @@ function resolveAuctionLotState(lot, userBids = [], nowMs = Date.now()) {
     minNextBid,
     highBidder: cleanHighBidder,
     history,
-    userParticipated: Object.keys(userHighestBidByFarm).length > 0,
+    userParticipated: Object.keys(userHighestBidByKey).length > 0,
     userHighestBidByFarm,
+    userHighestBidByKey,
   };
+}
+
+
+// --- auction-sync.js ---
+const AUCTION_SYNC_CONFIG = {
+  url: 'https://fsszxyoeaayhxxytnwue.supabase.co',
+  publishableKey: 'sb_publishable_4MIhO6GBsqzor9Unvpw7Cw_ucO1oAKm',
+  defaultRoom: 'prairie-64',
+  roomHeader: 'x-room-code',
+};
+const CLIENT_ID_STORAGE_KEY = 'floor-farm-tracker.clientId';
+function normalizeRoomCode(raw) {
+  const cleaned = String(raw || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9-]+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 40);
+  if (cleaned.length < 3 || !/^[a-z0-9]/.test(cleaned)) {
+    return AUCTION_SYNC_CONFIG.defaultRoom;
+  }
+  return cleaned;
+}
+function getOrCreateClientId() {
+  try {
+    const existing = localStorage.getItem(CLIENT_ID_STORAGE_KEY);
+    if (existing && existing.length >= 6) return existing;
+    const generated = `pc-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 9)}`;
+    localStorage.setItem(CLIENT_ID_STORAGE_KEY, generated);
+    return generated;
+  } catch {
+    return `pc-mem-${Math.random().toString(36).slice(2, 10)}`;
+  }
+}
+
+function auctionSyncHeaders(roomCode, extra = {}) {
+  const safeRoom = normalizeRoomCode(roomCode);
+  return {
+    apikey: AUCTION_SYNC_CONFIG.publishableKey,
+    [AUCTION_SYNC_CONFIG.roomHeader]: safeRoom,
+    ...extra,
+  };
+}
+async function fetchRemoteAuctionBids(roomCode, minSlotIdx = 0) {
+  if (typeof fetch !== 'function') {
+    return { ok: false, error: 'Fetch unavailable.' };
+  }
+  const safeRoom = normalizeRoomCode(roomCode);
+  const safeMinSlot = Math.max(0, Math.floor(Number(minSlotIdx) || 0));
+  const endpoint =
+    `${AUCTION_SYNC_CONFIG.url}/rest/v1/auction_bids` +
+    `?select=room_code,lot_id,slot_idx,bidder_client_id,farm_id,farm_name,amount,at_ms` +
+    `&slot_idx=gte.${safeMinSlot}` +
+    `&order=at_ms.asc`;
+
+  try {
+    const res = await fetch(endpoint, {
+      method: 'GET',
+      headers: auctionSyncHeaders(safeRoom),
+      cache: 'no-store',
+    });
+    if (!res.ok) {
+      return { ok: false, error: `HTTP ${res.status}` };
+    }
+    const rows = await res.json();
+    return { ok: true, rows: Array.isArray(rows) ? rows : [] };
+  } catch (err) {
+    return { ok: false, error: err?.message || 'Network error' };
+  }
+}
+async function pushRemoteAuctionBid(roomCode, lot, bidRecord) {
+  if (typeof fetch !== 'function') {
+    return { ok: false, error: 'Fetch unavailable.' };
+  }
+  const safeRoom = normalizeRoomCode(roomCode);
+  const endpoint = `${AUCTION_SYNC_CONFIG.url}/rest/v1/auction_bids`;
+  const payload = {
+    room_code: safeRoom,
+    lot_id: String(lot.lotId),
+    slot_idx: Math.max(0, Math.floor(Number(lot.slotIdx) || 0)),
+    bidder_client_id: String(bidRecord.clientId || 'local'),
+    farm_id: String(bidRecord.farmId || 'farm-1'),
+    farm_name: String(bidRecord.farmName || 'My Farm').slice(0, 80),
+    amount: Math.round(Number(bidRecord.amount) || 0),
+    at_ms: Math.round(Number(bidRecord.atMs) || Date.now()),
+  };
+
+  try {
+    const res = await fetch(endpoint, {
+      method: 'POST',
+      headers: auctionSyncHeaders(safeRoom, {
+        'content-type': 'application/json',
+        Prefer: 'return=representation',
+      }),
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) {
+      return { ok: false, error: `HTTP ${res.status}` };
+    }
+    const rows = await res.json();
+    return { ok: true, row: Array.isArray(rows) ? rows[0] : rows };
+  } catch (err) {
+    return { ok: false, error: err?.message || 'Network error' };
+  }
 }
 
 
@@ -5143,6 +5354,7 @@ function createFarm(id, name, startingCash = 0, binCount = 4) {
 
 function normalizeAuctions(rawAuctions) {
   const src = rawAuctions && typeof rawAuctions === 'object' ? rawAuctions : {};
+  const roomCode = normalizeRoomCode(src.roomCode);
   const bids = {};
   if (src.bids && typeof src.bids === 'object' && !Array.isArray(src.bids)) {
     for (const [lotId, list] of Object.entries(src.bids)) {
@@ -5150,6 +5362,7 @@ function normalizeAuctions(rawAuctions) {
         bids[lotId] = list
           .filter((b) => b && typeof b === 'object' && Number(b.amount) > 0 && Number(b.atMs) > 0)
           .map((b) => ({
+            clientId: String(b.clientId || 'local'),
             farmId: String(b.farmId || 'farm-1'),
             farmName: String(b.farmName || 'My Farm'),
             amount: round2(Number(b.amount)),
@@ -5166,7 +5379,7 @@ function normalizeAuctions(rawAuctions) {
       }
     }
   }
-  return { bids, settled };
+  return { roomCode, bids, settled };
 }
 function createDefaultState() {
   return {
@@ -6136,7 +6349,42 @@ function sellDairyCows(
   farm.ledger.unshift(entry);
   return { ok: true, state: next, entry };
 }
-function placeAuctionBid(state, farmId, lot, amount, nowMs = Date.now()) {
+function setAuctionRoomCode(state, roomCode) {
+  const next = cloneState(state);
+  next.auctions = normalizeAuctions(next.auctions);
+  next.auctions.roomCode = normalizeRoomCode(roomCode);
+  return { ok: true, state: next, roomCode: next.auctions.roomCode };
+}
+function mergeRemoteAuctionBids(state, remoteRows = [], localClientId = 'local') {
+  const next = cloneState(state);
+  next.auctions = normalizeAuctions(next.auctions);
+  const byLot = {};
+  for (const row of Array.isArray(remoteRows) ? remoteRows : []) {
+    if (!row || typeof row !== 'object' || !row.lot_id) continue;
+    const lotId = String(row.lot_id);
+    if (!byLot[lotId]) byLot[lotId] = [];
+    byLot[lotId].push({
+      clientId: String(row.bidder_client_id || row.clientId || 'remote'),
+      farmId: String(row.farm_id || row.farmId || 'farm-1'),
+      farmName: String(row.farm_name || row.farmName || 'Other Farm'),
+      amount: Math.round(Number(row.amount) || 0),
+      atMs: Math.round(Number(row.at_ms || row.atMs) || 0),
+    });
+  }
+
+  let changed = false;
+  for (const [lotId, incoming] of Object.entries(byLot)) {
+    const prev = next.auctions.bids[lotId] || [];
+    const merged = mergeAuctionBidLists(prev, incoming, localClientId);
+    if (merged.length !== prev.length) {
+      changed = true;
+    }
+    next.auctions.bids[lotId] = merged;
+  }
+
+  return { state: next, changed };
+}
+function placeAuctionBid(state, farmId, lot, amount, nowMs = Date.now(), clientId = 'local') {
   if (!lot || !lot.lotId) {
     return { ok: false, state, error: 'Auction lot not found.' };
   }
@@ -6153,11 +6401,17 @@ function placeAuctionBid(state, farmId, lot, amount, nowMs = Date.now()) {
   const farm = findFarm(next, farmId);
   if (!farm) return { ok: false, state, error: 'Farm not found.' };
 
+  const safeClientId = String(clientId || 'local');
   next.auctions = normalizeAuctions(next.auctions);
   const existing = Array.isArray(next.auctions.bids[lot.lotId]) ? next.auctions.bids[lot.lotId] : [];
-  const current = resolveAuctionLotState(lot, existing, ts);
+  const current = resolveAuctionLotState(lot, existing, ts, safeClientId);
 
-  if (current.highBidder && current.highBidder.isUser && current.highBidder.farmId === farm.id) {
+  if (
+    current.highBidder &&
+    current.highBidder.isUser &&
+    (current.highBidder.clientId || safeClientId) === safeClientId &&
+    current.highBidder.farmId === farm.id
+  ) {
     return { ok: false, state, error: `${farm.name} is already the highest bidder on this lot.` };
   }
   if (bidAmt < current.minNextBid) {
@@ -6169,23 +6423,31 @@ function placeAuctionBid(state, farmId, lot, amount, nowMs = Date.now()) {
   }
 
   const bidRecord = {
+    clientId: safeClientId,
     farmId: farm.id,
     farmName: farm.name,
     amount: bidAmt,
     atMs: ts,
   };
-  next.auctions.bids[lot.lotId] = [...existing, bidRecord];
-  const resolved = resolveAuctionLotState(lot, next.auctions.bids[lot.lotId], ts);
+  next.auctions.bids[lot.lotId] = mergeAuctionBidLists(existing, [bidRecord], safeClientId);
+  const resolved = resolveAuctionLotState(lot, next.auctions.bids[lot.lotId], ts, safeClientId);
   return { ok: true, state: next, resolved, bid: bidRecord };
 }
-function settleExpiredAuctions(state, nowMs = Date.now()) {
+function settleExpiredAuctions(state, nowMs = Date.now(), localClientId = 'local') {
   const ts = Number(nowMs) || Date.now();
+  const safeClientId = String(localClientId || 'local');
   let next = cloneState(state);
   next.auctions = normalizeAuctions(next.auctions);
   const settledNow = [];
 
   for (const [lotId, userBids] of Object.entries(next.auctions.bids)) {
     if (next.auctions.settled[lotId]) continue;
+    // Only settle lots where THIS computer actually placed at least one bid
+    const localParticipated = Array.isArray(userBids) && userBids.some(
+      (b) => (b.clientId || safeClientId) === safeClientId
+    );
+    if (!localParticipated) continue;
+
     const dashIdx = lotId.indexOf('-');
     if (dashIdx <= 0) continue;
     const slotIdx = Number(lotId.slice(0, dashIdx));
@@ -6195,8 +6457,13 @@ function settleExpiredAuctions(state, nowMs = Date.now()) {
     const lot = lots.find((l) => l.lotId === lotId);
     if (!lot || ts < lot.endMs) continue;
 
-    const finalState = resolveAuctionLotState(lot, userBids, lot.endMs);
-    if (finalState.highBidder && finalState.highBidder.isUser) {
+    const finalState = resolveAuctionLotState(lot, userBids, lot.endMs, safeClientId);
+    const localWon = Boolean(
+      finalState.highBidder &&
+      finalState.highBidder.isUser &&
+      (finalState.highBidder.clientId || safeClientId) === safeClientId
+    );
+    if (localWon) {
       const winnerFarmId = finalState.highBidder.farmId;
       const winDate = getLocalDateStr(new Date(lot.endMs));
       const buyRes = buyEquipment(next, winnerFarmId, {
@@ -6484,19 +6751,36 @@ let dailyPrices = getDailyPrices(currentMarketSlot.slotIdx);
 let dailyCommodities = getDailyCommodityPrices(currentMarketSlot.slotIdx);
 let priceHistory = getPriceHistory(currentMarketSlot.slotIdx, 14);
 let dailyListings = getDailyEquipmentListings(currentMarketSlot.slotIdx);
+let localClientId = getOrCreateClientId();
+let auctionSyncState = 'connecting'; // 'connecting' | 'online' | 'offline'
+let auctionSyncInFlight = false;
+let lastRemoteSyncMs = 0;
 let currentAuctionSlot = getAuctionSlotInfo();
 let currentAuctionLots = getAuctionLotsForSlot(currentAuctionSlot.slotIdx);
 let lastAuctionCheckMs = Date.now();
 let prevOutbidLotIds = new Set();
 {
   let changed = false;
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const urlRoom = params.get('room');
+    if (urlRoom && urlRoom.trim().length >= 3) {
+      const normalized = normalizeRoomCode(urlRoom);
+      if (normalized !== appState.auctions?.roomCode) {
+        appState = setAuctionRoomCode(appState, normalized).state;
+        changed = true;
+      }
+    }
+  } catch {
+    // Ignore URL parse error
+  }
   const autoRes = processAutoDairyPayouts(appState, todayStr);
   if (autoRes.paid.length > 0) {
     startupAutoDairyPaid = autoRes.paid;
     appState = autoRes.state;
     changed = true;
   }
-  const aucRes = settleExpiredAuctions(appState, Date.now());
+  const aucRes = settleExpiredAuctions(appState, Date.now(), localClientId);
   if (aucRes.settledNow.length > 0) {
     startupSettledAuctions = aucRes.settledNow;
     appState = aucRes.state;
@@ -6805,22 +7089,108 @@ function fmtAuctionTime(ms) {
   return new Date(ms).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
 }
 
+function isMyWinningBid(st, farmId) {
+  return Boolean(
+    st.highBidder?.isUser &&
+    (st.highBidder.clientId || localClientId) === localClientId &&
+    st.highBidder.farmId === farmId
+  );
+}
+
 function getAuctionStatusCounts(farm, nowMs = Date.now()) {
   let outbidCount = 0;
   let winningCount = 0;
   const outbidIds = new Set();
+  const myKey = `${localClientId}:${farm.id}`;
   for (const lot of currentAuctionLots) {
     const bids = appState.auctions?.bids?.[lot.lotId] || [];
-    const st = resolveAuctionLotState(lot, bids, nowMs);
-    const farmBid = st.userHighestBidByFarm[farm.id] || 0;
-    if (st.highBidder?.isUser && st.highBidder.farmId === farm.id) {
+    const st = resolveAuctionLotState(lot, bids, nowMs, localClientId);
+    const myBid = st.userHighestBidByKey?.[myKey] || 0;
+    if (isMyWinningBid(st, farm.id)) {
       winningCount++;
-    } else if (farmBid > 0) {
+    } else if (myBid > 0) {
       outbidCount++;
       outbidIds.add(lot.lotId);
     }
   }
   return { outbidCount, winningCount, outbidIds };
+}
+
+function updateAuctionSyncPill() {
+  const pill = document.getElementById('auctionSyncStatus');
+  if (!pill) return;
+  const room = appState.auctions?.roomCode || AUCTION_SYNC_CONFIG.defaultRoom;
+  pill.classList.remove('online', 'offline');
+  if (auctionSyncState === 'online') {
+    pill.textContent = `● Live Sync (${room})`;
+    pill.classList.add('online');
+  } else if (auctionSyncState === 'offline') {
+    pill.textContent = 'Offline (Local Only)';
+    pill.classList.add('offline');
+  } else {
+    pill.textContent = 'Connecting…';
+  }
+}
+
+async function syncAuctionBidsFromServer({ silent = false } = {}) {
+  if (auctionSyncInFlight) return;
+  auctionSyncInFlight = true;
+  lastRemoteSyncMs = Date.now();
+  const roomCode = appState.auctions?.roomCode || AUCTION_SYNC_CONFIG.defaultRoom;
+  const minSlotIdx = Math.max(0, currentAuctionSlot.slotIdx - 2);
+
+  try {
+    const res = await fetchRemoteAuctionBids(roomCode, minSlotIdx);
+    if (!res.ok) {
+      auctionSyncState = 'offline';
+      updateAuctionSyncPill();
+      if (!silent) showToast(`Auction sync offline (${res.error}). Local bidding still works.`, true);
+      return;
+    }
+    auctionSyncState = 'online';
+    const mergeRes = mergeRemoteAuctionBids(appState, res.rows, localClientId);
+    let nextState = mergeRes.state;
+    const nowMs = Date.now();
+    const settledRes = settleExpiredAuctions(nextState, nowMs, localClientId);
+    const stateChanged = mergeRes.changed || settledRes.settledNow.length > 0;
+
+    if (stateChanged) {
+      saveState(settledRes.state);
+      for (const s of settledRes.settledNow) {
+        if (s.outcome === 'won') {
+          showToast(`Auction won! ${s.title} added to shed for ${fmtMoneyShort(s.finalBid)}!`);
+        } else {
+          showToast(`Auction ended: ${s.title} sold to ${s.winnerName} for ${fmtMoneyShort(s.finalBid)}.`);
+        }
+      }
+      const farm = getActiveFarm(appState);
+      const { outbidIds } = getAuctionStatusCounts(farm, nowMs);
+      for (const lotId of outbidIds) {
+        if (!prevOutbidLotIds.has(lotId)) {
+          const lot = currentAuctionLots.find((l) => l.lotId === lotId);
+          if (lot) {
+            const st = resolveAuctionLotState(lot, appState.auctions?.bids?.[lotId] || [], nowMs, localClientId);
+            if (st.highBidder) {
+              showToast(`Outbid on ${lot.title}! ${st.highBidder.name} bid ${fmtMoneyShort(st.currentBid)}.`, true);
+            }
+          }
+        }
+      }
+      prevOutbidLotIds = outbidIds;
+      renderHeader();
+      const activeEl = document.activeElement;
+      const typingInAuction = activeEl && (
+        activeEl.matches('[data-custom-bid-input]') ||
+        activeEl.id === 'auctionRoomInput'
+      );
+      if (activeTab === 'auctions' && !typingInAuction) {
+        renderAuctionsTab();
+      }
+    }
+    updateAuctionSyncPill();
+  } finally {
+    auctionSyncInFlight = false;
+  }
 }
 
 function checkAuctionProgress() {
@@ -6834,9 +7204,10 @@ function checkAuctionProgress() {
     prevOutbidLotIds = new Set();
     needsRender = true;
     showToast(`5 new auction lots are now live (${currentAuctionSlot.label})!`);
+    syncAuctionBidsFromServer({ silent: true });
   }
 
-  const settledRes = settleExpiredAuctions(appState, nowMs);
+  const settledRes = settleExpiredAuctions(appState, nowMs, localClientId);
   if (settledRes.settledNow.length > 0) {
     saveState(settledRes.state);
     needsRender = true;
@@ -6857,8 +7228,8 @@ function checkAuctionProgress() {
       if (!prevOutbidLotIds.has(lotId)) {
         const lot = currentAuctionLots.find((l) => l.lotId === lotId);
         if (lot) {
-          const st = resolveAuctionLotState(lot, appState.auctions?.bids?.[lotId] || [], nowMs);
-          if (st.highBidder && !st.highBidder.isUser) {
+          const st = resolveAuctionLotState(lot, appState.auctions?.bids?.[lotId] || [], nowMs, localClientId);
+          if (st.highBidder && !isMyWinningBid(st, farm.id)) {
             showToast(`Outbid on ${lot.title}! ${st.highBidder.name} bid ${fmtMoneyShort(st.currentBid)}.`, true);
           }
         }
@@ -6868,11 +7239,19 @@ function checkAuctionProgress() {
     needsRender = true;
   }
 
+  const pollInterval = activeTab === 'auctions' ? 5000 : 20000;
+  if (nowMs - lastRemoteSyncMs >= pollInterval) {
+    syncAuctionBidsFromServer({ silent: true });
+  }
+
   if (needsRender) {
     renderHeader();
     const activeEl = document.activeElement;
-    const typingInBid = activeEl && activeEl.matches('[data-custom-bid-input]');
-    if (activeTab === 'auctions' && !typingInBid) {
+    const typingInAuction = activeEl && (
+      activeEl.matches('[data-custom-bid-input]') ||
+      activeEl.id === 'auctionRoomInput'
+    );
+    if (activeTab === 'auctions' && !typingInAuction) {
       renderAuctionsTab();
     }
   }
@@ -7782,16 +8161,24 @@ function renderEquipmentTab() {
 function renderAuctionsTab() {
   const farm = getActiveFarm(appState);
   const nowMs = Date.now();
+  const roomInput = document.getElementById('auctionRoomInput');
+  if (roomInput && document.activeElement !== roomInput) {
+    roomInput.value = appState.auctions?.roomCode || AUCTION_SYNC_CONFIG.defaultRoom;
+  }
+  updateAuctionSyncPill();
+
+  const myKey = `${localClientId}:${farm.id}`;
   const grid = document.getElementById('auctionGrid');
   if (grid) {
     grid.innerHTML = currentAuctionLots
       .map((lot) => {
         const brandColor = BRAND_COLORS[lot.brand] || '#eab308';
         const userBids = appState.auctions?.bids?.[lot.lotId] || [];
-        const st = resolveAuctionLotState(lot, userBids, nowMs);
-        const farmBid = st.userHighestBidByFarm[farm.id] || 0;
-        const isWinning = Boolean(st.highBidder?.isUser && st.highBidder.farmId === farm.id);
-        const isOutbid = !isWinning && farmBid > 0;
+        const st = resolveAuctionLotState(lot, userBids, nowMs, localClientId);
+        const myBid = st.userHighestBidByKey?.[myKey] || 0;
+        const isWinning = isMyWinningBid(st, farm.id);
+        const isOutbid = !isWinning && myBid > 0;
+        const isOtherPlayerLeading = Boolean(st.highBidder?.isUser && !isWinning);
 
         let cardClass = 'auction-card';
         let statusBadge = '<span class="badge">NO BIDS YET</span>';
@@ -7801,6 +8188,8 @@ function renderAuctionsTab() {
         } else if (isOutbid) {
           cardClass += ' is-outbid';
           statusBadge = '<span class="badge badge-red">OUTBID!</span>';
+        } else if (isOtherPlayerLeading) {
+          statusBadge = '<span class="badge badge-blue">PLAYER LEADING</span>';
         } else if (st.highBidder) {
           statusBadge = '<span class="badge badge-amber">AI LEADING</span>';
         }
@@ -7814,12 +8203,16 @@ function renderAuctionsTab() {
         const recentBids = st.history.slice(-4).reverse();
         const historyHtml = recentBids.length > 0
           ? `<div class="auction-history">
-               ${recentBids.map((h) => `
-                 <div class="auction-history-row ${h.isUser ? 'is-user' : ''}">
-                   <span>${esc(h.bidderName)} • ${esc(fmtAuctionTime(h.atMs))}</span>
+               ${recentBids.map((h) => {
+                 const isMine = h.isUser && (h.clientId || localClientId) === localClientId && h.farmId === farm.id;
+                 const rowCls = isMine ? 'is-user' : '';
+                 const tag = h.isUser && !isMine ? ' (Player)' : '';
+                 return `
+                 <div class="auction-history-row ${rowCls}">
+                   <span>${esc(h.bidderName)}${tag} • ${esc(fmtAuctionTime(h.atMs))}</span>
                    <strong>${fmtMoneyShort(h.amount)}</strong>
-                 </div>
-               `).join('')}
+                 </div>`;
+               }).join('')}
              </div>`
           : `<div class="auction-history"><div class="auction-history-row"><span>Be the first bidder on this lot!</span><span>+${fmtMoneyShort(lot.bidIncrement)} inc</span></div></div>`;
 
@@ -7938,7 +8331,10 @@ function switchTab(tabId) {
   if (tabId === 'bins') renderBinsTab();
   if (tabId === 'livestock') renderLivestockTab();
   if (tabId === 'equipment') renderEquipmentTab();
-  if (tabId === 'auctions') renderAuctionsTab();
+  if (tabId === 'auctions') {
+    renderAuctionsTab();
+    syncAuctionBidsFromServer({ silent: true });
+  }
   if (tabId === 'bank') renderBankTab();
 }
 
@@ -8584,16 +8980,41 @@ function wireEvents() {
   });
 
   // Live 12-Hour Auctions
-  document.getElementById('auctionGrid')?.addEventListener('click', (e) => {
+  document.getElementById('auctionRoomForm')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const raw = document.getElementById('auctionRoomInput')?.value || '';
+    const res = setAuctionRoomCode(appState, raw);
+    saveState(res.state);
+    prevOutbidLotIds = new Set();
+    auctionSyncState = 'connecting';
+    renderHeader();
+    renderAuctionsTab();
+    showToast(`Joined live auction room "${res.roomCode}"!`);
+    syncAuctionBidsFromServer({ silent: false });
+  });
+
+  document.getElementById('btnCopyRoomLink')?.addEventListener('click', async () => {
+    const room = appState.auctions?.roomCode || AUCTION_SYNC_CONFIG.defaultRoom;
+    const base = window.location.href.split('?')[0].split('#')[0];
+    const inviteUrl = `${base}?room=${encodeURIComponent(room)}`;
+    try {
+      await navigator.clipboard.writeText(inviteUrl);
+      showToast(`Copied invite link for room "${room}"!`);
+    } catch {
+      window.prompt('Copy this auction invite link:', inviteUrl);
+    }
+  });
+
+  document.getElementById('auctionGrid')?.addEventListener('click', async (e) => {
     const btn = e.target.closest('[data-quick-bid]');
     if (!btn) return;
     const lotId = btn.dataset.quickBid;
     const lot = currentAuctionLots.find((l) => l.lotId === lotId);
     if (!lot) return;
     const nowMs = Date.now();
-    const st = resolveAuctionLotState(lot, appState.auctions?.bids?.[lotId] || [], nowMs);
+    const st = resolveAuctionLotState(lot, appState.auctions?.bids?.[lotId] || [], nowMs, localClientId);
     const farm = getActiveFarm(appState);
-    const res = placeAuctionBid(appState, farm.id, lot, st.minNextBid, nowMs);
+    const res = placeAuctionBid(appState, farm.id, lot, st.minNextBid, nowMs, localClientId);
     if (!res.ok) {
       showToast(res.error, true);
       return;
@@ -8601,10 +9022,15 @@ function wireEvents() {
     saveState(res.state);
     renderHeader();
     renderAuctionsTab();
-    showToast(`Bid placed: ${fmtMoneyShort(res.bid.amount)} on ${lot.title}! Check back before closing.`);
+    showToast(`Bid placed: ${fmtMoneyShort(res.bid.amount)} on ${lot.title}!`);
+    const room = appState.auctions?.roomCode || AUCTION_SYNC_CONFIG.defaultRoom;
+    const pushRes = await pushRemoteAuctionBid(room, lot, res.bid);
+    auctionSyncState = pushRes.ok ? 'online' : 'offline';
+    updateAuctionSyncPill();
+    if (pushRes.ok) syncAuctionBidsFromServer({ silent: true });
   });
 
-  document.getElementById('auctionGrid')?.addEventListener('submit', (e) => {
+  document.getElementById('auctionGrid')?.addEventListener('submit', async (e) => {
     const form = e.target.closest('[data-custom-bid-form]');
     if (!form) return;
     e.preventDefault();
@@ -8614,7 +9040,7 @@ function wireEvents() {
     const inp = form.querySelector('[data-custom-bid-input]');
     const amt = Number(inp?.value);
     const farm = getActiveFarm(appState);
-    const res = placeAuctionBid(appState, farm.id, lot, amt, Date.now());
+    const res = placeAuctionBid(appState, farm.id, lot, amt, Date.now(), localClientId);
     if (!res.ok) {
       showToast(res.error, true);
       return;
@@ -8623,6 +9049,11 @@ function wireEvents() {
     renderHeader();
     renderAuctionsTab();
     showToast(`Custom bid placed: ${fmtMoneyShort(res.bid.amount)} on ${lot.title}!`);
+    const room = appState.auctions?.roomCode || AUCTION_SYNC_CONFIG.defaultRoom;
+    const pushRes = await pushRemoteAuctionBid(room, lot, res.bid);
+    auctionSyncState = pushRes.ok ? 'online' : 'offline';
+    updateAuctionSyncPill();
+    if (pushRes.ok) syncAuctionBidsFromServer({ silent: true });
   });
 
   // Bank & Equipment tab
@@ -8939,6 +9370,7 @@ function init() {
   renderAll();
   updateCountdown();
   setInterval(updateCountdown, 1000);
+  syncAuctionBidsFromServer({ silent: true });
   if (startupSettledAuctions.length > 0) {
     const wins = startupSettledAuctions.filter((s) => s.outcome === 'won');
     if (wins.length > 0) {

@@ -5,14 +5,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>1/64 Floor Farm Tracker</title>
   <meta name="robots" content="noindex, nofollow" />
-  <link rel="stylesheet" href="styles.css?v=11" />
+  <link rel="stylesheet" href="styles.css?v=12" />
   <script type="importmap">
     {
       "imports": {
-        "./market.js": "./market.js?v=11",
-        "./equipment.js": "./equipment.js?v=11",
-        "./auctions.js": "./auctions.js?v=11",
-        "./store.js": "./store.js?v=11"
+        "./market.js": "./market.js?v=12",
+        "./equipment.js": "./equipment.js?v=12",
+        "./auctions.js": "./auctions.js?v=12",
+        "./auction-sync.js": "./auction-sync.js?v=12",
+        "./store.js": "./store.js?v=12"
       }
     }
   </script>
@@ -569,6 +570,19 @@
           </div>
         </div>
 
+        <div class="card auction-room-bar">
+          <div class="auction-room-meta">
+            <span id="auctionSyncStatus" class="sync-pill">Connecting…</span>
+            <span class="muted small">Everyone using the same Room Code bids live against each other &amp; the AIs.</span>
+          </div>
+          <form id="auctionRoomForm" class="auction-room-form">
+            <label class="sr-only" for="auctionRoomInput">Auction Room Code</label>
+            <input id="auctionRoomInput" type="text" placeholder="e.g. prairie-64" autocomplete="off" />
+            <button type="submit" class="btn btn-secondary btn-sm">Join Room</button>
+            <button id="btnCopyRoomLink" type="button" class="btn btn-primary btn-sm">Copy Invite Link</button>
+          </form>
+        </div>
+
         <div id="auctionGrid" class="auction-grid"></div>
 
         <section id="auctionResultsSection" class="card hidden" style="margin-top:16px">
@@ -837,6 +851,6 @@
   <!-- Toast -->
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
-  <script type="module" src="app.js?v=11"></script>
+  <script type="module" src="app.js?v=12"></script>
 </body>
 </html>

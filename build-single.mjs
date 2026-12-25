@@ -15,6 +15,7 @@ const css = readFileSync(join(__dirname, 'styles.css'), 'utf8');
 const marketJs = stripModuleSyntax(readFileSync(join(__dirname, 'market.js'), 'utf8'));
 const equipmentJs = stripModuleSyntax(readFileSync(join(__dirname, 'equipment.js'), 'utf8'));
 const auctionsJs = stripModuleSyntax(readFileSync(join(__dirname, 'auctions.js'), 'utf8'));
+const auctionSyncJs = stripModuleSyntax(readFileSync(join(__dirname, 'auction-sync.js'), 'utf8'));
 const storeJs = stripModuleSyntax(readFileSync(join(__dirname, 'store.js'), 'utf8'));
 const appJs = stripModuleSyntax(readFileSync(join(__dirname, 'app.js'), 'utf8'));
 
@@ -30,6 +31,9 @@ ${equipmentJs}
 
 // --- auctions.js ---
 ${auctionsJs}
+
+// --- auction-sync.js ---
+${auctionSyncJs}
 
 // --- store.js ---
 ${storeJs}

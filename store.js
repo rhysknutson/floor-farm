@@ -7,7 +7,8 @@ import {
   listElapsedMonths,
 } from './market.js';
 import { calculateResalePrice } from './equipment.js';
-import { getAuctionLotsForSlot, resolveAuctionLotState } from './auctions.js';
+import { getAuctionLotsForSlot, resolveAuctionLotState, mergeAuctionBidLists } from './auctions.js';
+import { normalizeRoomCode } from './auction-sync.js';
 
 export const DEFAULT_BUSHELS = 1100;
 export const DEFAULT_BIN_CAPACITY = 5500;
@@ -75,6 +76,7 @@ function createFarm(id, name, startingCash = 0, binCount = 4) {
 
 function normalizeAuctions(rawAuctions) {
   const src = rawAuctions && typeof rawAuctions === 'object' ? rawAuctions : {};
+  const roomCode = normalizeRoomCode(src.roomCode);
   const bids = {};
   if (src.bids && typeof src.bids === 'object' && !Array.isArray(src.bids)) {
     for (const [lotId, list] of Object.entries(src.bids)) {
@@ -82,6 +84,7 @@ function normalizeAuctions(rawAuctions) {
         bids[lotId] = list
           .filter((b) => b && typeof b === 'object' && Number(b.amount) > 0 && Number(b.atMs) > 0)
           .map((b) => ({
+            clientId: String(b.clientId || 'local'),
             farmId: String(b.farmId || 'farm-1'),
             farmName: String(b.farmName || 'My Farm'),
             amount: round2(Number(b.amount)),
@@ -98,7 +101,7 @@ function normalizeAuctions(rawAuctions) {
       }
     }
   }
-  return { bids, settled };
+  return { roomCode, bids, settled };
 }
 
 export function createDefaultState() {
@@ -1093,7 +1096,44 @@ export function sellDairyCows(
   return { ok: true, state: next, entry };
 }
 
-export function placeAuctionBid(state, farmId, lot, amount, nowMs = Date.now()) {
+export function setAuctionRoomCode(state, roomCode) {
+  const next = cloneState(state);
+  next.auctions = normalizeAuctions(next.auctions);
+  next.auctions.roomCode = normalizeRoomCode(roomCode);
+  return { ok: true, state: next, roomCode: next.auctions.roomCode };
+}
+
+export function mergeRemoteAuctionBids(state, remoteRows = [], localClientId = 'local') {
+  const next = cloneState(state);
+  next.auctions = normalizeAuctions(next.auctions);
+  const byLot = {};
+  for (const row of Array.isArray(remoteRows) ? remoteRows : []) {
+    if (!row || typeof row !== 'object' || !row.lot_id) continue;
+    const lotId = String(row.lot_id);
+    if (!byLot[lotId]) byLot[lotId] = [];
+    byLot[lotId].push({
+      clientId: String(row.bidder_client_id || row.clientId || 'remote'),
+      farmId: String(row.farm_id || row.farmId || 'farm-1'),
+      farmName: String(row.farm_name || row.farmName || 'Other Farm'),
+      amount: Math.round(Number(row.amount) || 0),
+      atMs: Math.round(Number(row.at_ms || row.atMs) || 0),
+    });
+  }
+
+  let changed = false;
+  for (const [lotId, incoming] of Object.entries(byLot)) {
+    const prev = next.auctions.bids[lotId] || [];
+    const merged = mergeAuctionBidLists(prev, incoming, localClientId);
+    if (merged.length !== prev.length) {
+      changed = true;
+    }
+    next.auctions.bids[lotId] = merged;
+  }
+
+  return { state: next, changed };
+}
+
+export function placeAuctionBid(state, farmId, lot, amount, nowMs = Date.now(), clientId = 'local') {
   if (!lot || !lot.lotId) {
     return { ok: false, state, error: 'Auction lot not found.' };
   }
@@ -1110,11 +1150,17 @@ export function placeAuctionBid(state, farmId, lot, amount, nowMs = Date.now()) 
   const farm = findFarm(next, farmId);
   if (!farm) return { ok: false, state, error: 'Farm not found.' };
 
+  const safeClientId = String(clientId || 'local');
   next.auctions = normalizeAuctions(next.auctions);
   const existing = Array.isArray(next.auctions.bids[lot.lotId]) ? next.auctions.bids[lot.lotId] : [];
-  const current = resolveAuctionLotState(lot, existing, ts);
+  const current = resolveAuctionLotState(lot, existing, ts, safeClientId);
 
-  if (current.highBidder && current.highBidder.isUser && current.highBidder.farmId === farm.id) {
+  if (
+    current.highBidder &&
+    current.highBidder.isUser &&
+    (current.highBidder.clientId || safeClientId) === safeClientId &&
+    current.highBidder.farmId === farm.id
+  ) {
     return { ok: false, state, error: `${farm.name} is already the highest bidder on this lot.` };
   }
   if (bidAmt < current.minNextBid) {
@@ -1126,24 +1172,32 @@ export function placeAuctionBid(state, farmId, lot, amount, nowMs = Date.now()) 
   }
 
   const bidRecord = {
+    clientId: safeClientId,
     farmId: farm.id,
     farmName: farm.name,
     amount: bidAmt,
     atMs: ts,
   };
-  next.auctions.bids[lot.lotId] = [...existing, bidRecord];
-  const resolved = resolveAuctionLotState(lot, next.auctions.bids[lot.lotId], ts);
+  next.auctions.bids[lot.lotId] = mergeAuctionBidLists(existing, [bidRecord], safeClientId);
+  const resolved = resolveAuctionLotState(lot, next.auctions.bids[lot.lotId], ts, safeClientId);
   return { ok: true, state: next, resolved, bid: bidRecord };
 }
 
-export function settleExpiredAuctions(state, nowMs = Date.now()) {
+export function settleExpiredAuctions(state, nowMs = Date.now(), localClientId = 'local') {
   const ts = Number(nowMs) || Date.now();
+  const safeClientId = String(localClientId || 'local');
   let next = cloneState(state);
   next.auctions = normalizeAuctions(next.auctions);
   const settledNow = [];
 
   for (const [lotId, userBids] of Object.entries(next.auctions.bids)) {
     if (next.auctions.settled[lotId]) continue;
+    // Only settle lots where THIS computer actually placed at least one bid
+    const localParticipated = Array.isArray(userBids) && userBids.some(
+      (b) => (b.clientId || safeClientId) === safeClientId
+    );
+    if (!localParticipated) continue;
+
     const dashIdx = lotId.indexOf('-');
     if (dashIdx <= 0) continue;
     const slotIdx = Number(lotId.slice(0, dashIdx));
@@ -1153,8 +1207,13 @@ export function settleExpiredAuctions(state, nowMs = Date.now()) {
     const lot = lots.find((l) => l.lotId === lotId);
     if (!lot || ts < lot.endMs) continue;
 
-    const finalState = resolveAuctionLotState(lot, userBids, lot.endMs);
-    if (finalState.highBidder && finalState.highBidder.isUser) {
+    const finalState = resolveAuctionLotState(lot, userBids, lot.endMs, safeClientId);
+    const localWon = Boolean(
+      finalState.highBidder &&
+      finalState.highBidder.isUser &&
+      (finalState.highBidder.clientId || safeClientId) === safeClientId
+    );
+    if (localWon) {
       const winnerFarmId = finalState.highBidder.farmId;
       const winDate = getLocalDateStr(new Date(lot.endMs));
       const buyRes = buyEquipment(next, winnerFarmId, {

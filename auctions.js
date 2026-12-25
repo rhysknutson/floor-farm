@@ -320,7 +320,30 @@ export function getAuctionLotsForSlot(slotIdx) {
   return lots;
 }
 
-export function resolveAuctionLotState(lot, userBids = [], nowMs = Date.now()) {
+export function mergeAuctionBidLists(localList = [], remoteList = [], defaultClientId = 'local') {
+  const seen = new Set();
+  const merged = [];
+  for (const list of [localList, remoteList]) {
+    if (!Array.isArray(list)) continue;
+    for (const b of list) {
+      if (!b || typeof b !== 'object') continue;
+      const amt = Math.round(Number(b.amount) || 0);
+      const atMs = Math.round(Number(b.atMs) || 0);
+      if (amt <= 0 || atMs <= 0) continue;
+      const clientId = String(b.clientId || b.bidder_client_id || defaultClientId);
+      const farmId = String(b.farmId || b.farm_id || 'farm-1');
+      const farmName = String(b.farmName || b.farm_name || 'My Farm');
+      const key = `${clientId}|${farmId}|${amt}|${atMs}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      merged.push({ clientId, farmId, farmName, amount: amt, atMs });
+    }
+  }
+  merged.sort((a, b) => a.atMs - b.atMs);
+  return merged;
+}
+
+export function resolveAuctionLotState(lot, userBids = [], nowMs = Date.now(), defaultClientId = 'local') {
   const cutoff = Math.min(Number(nowMs) || Date.now(), lot.endMs);
   const events = [];
 
@@ -352,6 +375,7 @@ export function resolveAuctionLotState(lot, userBids = [], nowMs = Date.now()) {
   let highBidder = null;
   const history = [];
   const userHighestBidByFarm = {};
+  const userHighestBidByKey = {};
 
   for (const ev of events) {
     const minNext = currentBid === 0 ? lot.openingBid : currentBid + lot.bidIncrement;
@@ -359,25 +383,30 @@ export function resolveAuctionLotState(lot, userBids = [], nowMs = Date.now()) {
     if (ev.kind === 'user') {
       const b = ev.bid;
       const amt = Math.round(Number(b.amount) || 0);
+      const clientId = String(b.clientId || defaultClientId);
+      const farmId = String(b.farmId || 'farm-1');
+      const bidderKey = `${clientId}:${farmId}`;
       if (amt < minNext) continue;
-      if (highBidder && highBidder.isUser && highBidder.farmId === b.farmId) continue;
+      if (highBidder && highBidder.isUser && highBidder.clientId === clientId && highBidder.farmId === farmId) {
+        continue;
+      }
 
       currentBid = amt;
       highBidder = {
         name: String(b.farmName || 'My Farm'),
         isUser: true,
-        farmId: String(b.farmId),
+        farmId,
+        clientId,
       };
-      userHighestBidByFarm[highBidder.farmId] = Math.max(
-        userHighestBidByFarm[highBidder.farmId] || 0,
-        amt
-      );
+      userHighestBidByFarm[farmId] = Math.max(userHighestBidByFarm[farmId] || 0, amt);
+      userHighestBidByKey[bidderKey] = Math.max(userHighestBidByKey[bidderKey] || 0, amt);
       history.push({
         atMs: ev.atMs,
         amount: amt,
         bidderName: highBidder.name,
         isUser: true,
-        farmId: highBidder.farmId,
+        farmId,
+        clientId,
       });
     } else {
       const ai = ev.ai;
@@ -391,6 +420,7 @@ export function resolveAuctionLotState(lot, userBids = [], nowMs = Date.now()) {
         name: ai.name,
         isUser: false,
         farmId: null,
+        clientId: null,
         aiId: ai.id,
       };
       history.push({
@@ -399,13 +429,19 @@ export function resolveAuctionLotState(lot, userBids = [], nowMs = Date.now()) {
         bidderName: ai.name,
         isUser: false,
         farmId: null,
+        clientId: null,
       });
     }
   }
 
   const minNextBid = currentBid === 0 ? lot.openingBid : currentBid + lot.bidIncrement;
   const cleanHighBidder = highBidder
-    ? { name: highBidder.name, isUser: highBidder.isUser, farmId: highBidder.farmId }
+    ? {
+        name: highBidder.name,
+        isUser: highBidder.isUser,
+        farmId: highBidder.farmId,
+        clientId: highBidder.clientId || null,
+      }
     : null;
 
   return {
@@ -416,7 +452,8 @@ export function resolveAuctionLotState(lot, userBids = [], nowMs = Date.now()) {
     minNextBid,
     highBidder: cleanHighBidder,
     history,
-    userParticipated: Object.keys(userHighestBidByFarm).length > 0,
+    userParticipated: Object.keys(userHighestBidByKey).length > 0,
     userHighestBidByFarm,
+    userHighestBidByKey,
   };
 }

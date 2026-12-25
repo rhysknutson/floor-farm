@@ -1625,6 +1625,63 @@ textarea:focus {
   font-variant-numeric: tabular-nums;
 }
 
+.auction-room-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  margin-bottom: 16px;
+}
+
+.auction-room-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.sync-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  background: rgba(156, 176, 162, 0.16);
+  color: var(--muted);
+}
+
+.sync-pill.online {
+  background: var(--green-soft);
+  color: var(--green);
+}
+
+.sync-pill.offline {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.badge-blue {
+  background: rgba(56, 189, 248, 0.16);
+  color: #38bdf8;
+}
+
+.auction-room-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.auction-room-form input {
+  width: 155px;
+  padding: 6px 10px;
+  font-size: 0.85rem;
+}
+
 .auction-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

@@ -66,6 +66,8 @@ import {
   processAutoDairyPayouts,
   sellDairyCows,
   placeAuctionBid,
+  mergeRemoteAuctionBids,
+  setAuctionRoomCode,
   settleExpiredAuctions,
   deleteLedgerEntry,
   getFarmStats,
@@ -839,4 +841,70 @@ test('placeAuctionBid, settleExpiredAuctions (win + loss), and Undo work cleanly
   assert.equal(undo.ok, true);
   assert.equal(undo.state.farms[0].cash, 1000000);
   assert.equal(undo.state.farms[0].equipment.length, 0);
+});
+
+test('multi-computer auctions allow two PCs (even same farmId) to outbid each other and charge only the winner', () => {
+  const lot = getAuctionLotsForSlot(120)[0];
+  const maxAi = lot.aiBidders.length > 0 ? Math.max(...lot.aiBidders.map((a) => a.maxBid)) : lot.openingBid;
+  const bidA = Math.max(lot.openingBid, maxAi + lot.bidIncrement);
+  const bidB = bidA + lot.bidIncrement;
+
+  let stateA = setCashBalance(createDefaultState(), 'farm-1', 1000000, 'Start A').state;
+  let stateB = setCashBalance(createDefaultState(), 'farm-1', 1000000, 'Start B').state;
+
+  // Save custom room code
+  stateA = setAuctionRoomCode(stateA, 'Knutson Brothers').state;
+  assert.equal(stateA.auctions.roomCode, 'knutson-brothers');
+
+  // Computer A places winning bid at t1
+  const resA = placeAuctionBid(stateA, 'farm-1', lot, bidA, lot.startMs + 5000, 'pc-rhys');
+  assert.equal(resA.ok, true);
+  stateA = resA.state;
+
+  // Computer B syncs Computer A's bid (same farmId 'farm-1', different clientId!)
+  const remoteRowA = {
+    lot_id: lot.lotId,
+    bidder_client_id: 'pc-rhys',
+    farm_id: 'farm-1',
+    farm_name: 'My Farm',
+    amount: bidA,
+    at_ms: lot.startMs + 5000,
+  };
+  let mergeB = mergeRemoteAuctionBids(stateB, [remoteRowA], 'pc-brother');
+  assert.equal(mergeB.changed, true);
+  stateB = mergeB.state;
+
+  // Computer B outbids Computer A even though both use 'farm-1'
+  const resB = placeAuctionBid(stateB, 'farm-1', lot, bidB, lot.startMs + 10000, 'pc-brother');
+  assert.equal(resB.ok, true);
+  stateB = resB.state;
+
+  // Computer A syncs Computer B's bid (twice to verify deduplication)
+  const remoteRowB = {
+    lot_id: lot.lotId,
+    bidder_client_id: 'pc-brother',
+    farm_id: 'farm-1',
+    farm_name: "Brother's Farm",
+    amount: bidB,
+    at_ms: lot.startMs + 10000,
+  };
+  const mergeA1 = mergeRemoteAuctionBids(stateA, [remoteRowA, remoteRowB], 'pc-rhys');
+  assert.equal(mergeA1.changed, true);
+  const mergeA2 = mergeRemoteAuctionBids(mergeA1.state, [remoteRowA, remoteRowB], 'pc-rhys');
+  assert.equal(mergeA2.changed, false);
+  stateA = mergeA2.state;
+
+  // After window closes: ONLY Computer B wins & pays; Computer A loses with $0 charged
+  const settledA = settleExpiredAuctions(stateA, lot.endMs + 5000, 'pc-rhys');
+  const settledB = settleExpiredAuctions(stateB, lot.endMs + 5000, 'pc-brother');
+
+  assert.equal(settledA.state.auctions.settled[lot.lotId].outcome, 'lost');
+  assert.equal(settledA.state.auctions.settled[lot.lotId].winnerName, "Brother's Farm");
+  assert.equal(settledA.state.farms[0].cash, 1000000);
+  assert.equal(settledA.state.farms[0].equipment.length, 0);
+
+  assert.equal(settledB.state.auctions.settled[lot.lotId].outcome, 'won');
+  assert.equal(settledB.state.auctions.settled[lot.lotId].finalBid, bidB);
+  assert.equal(settledB.state.farms[0].cash, 1000000 - bidB);
+  assert.equal(settledB.state.farms[0].equipment.length, 1);
 });
