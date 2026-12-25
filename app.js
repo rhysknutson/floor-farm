@@ -477,24 +477,62 @@ function renderDispatchForm() {
   });
 
   const binGroup = document.getElementById('binPickerGroup');
+  const binLabel = document.getElementById('binPickerLabel');
   const binSelect = document.getElementById('loadBinSelect');
-  binGroup?.classList.toggle('hidden', selectedDest !== 'bin');
+  binGroup?.classList.toggle('hidden', selectedDest === 'elevator');
+  if (binLabel) {
+    binLabel.textContent = selectedDest === 'bin_to_elevator'
+      ? 'Choose Home Bin to Haul From'
+      : 'Choose Home Bin';
+  }
 
   if (binSelect) {
     const prevVal = binSelect.value;
-    binSelect.innerHTML = farm.bins
-      .map((b) => {
-        const free = Math.max(0, Math.round(b.capacityBu - b.bushels));
-        const capStr = `${fmtBu(b.bushels)} / ${fmtBu(b.capacityBu)} bu`;
-        const cropLabel = b.bushels > 0 && b.cropId
-          ? `${CROP_MAP[b.cropId].name} • ${capStr}${free <= 0 ? ' (FULL)' : ` (${fmtBu(free)} bu free)`}`
-          : `Empty (${fmtBu(free)} bu free)`;
-        return `<option value="${esc(b.id)}">${esc(b.name)} — ${esc(cropLabel)}</option>`;
-      })
-      .join('');
-    const bestId = findNextAvailableBinId(farm, selectedCropId, prevVal || null);
-    if (bestId && farm.bins.some((b) => b.id === bestId)) {
-      binSelect.value = bestId;
+    if (selectedDest === 'bin_to_elevator') {
+      const filledBins = farm.bins.filter((b) => b.bushels > 0 && b.cropId && CROP_MAP[b.cropId]);
+      binSelect.innerHTML = farm.bins
+        .map((b) => {
+          const hasGrain = b.bushels > 0 && b.cropId && CROP_MAP[b.cropId];
+          const label = hasGrain
+            ? `${CROP_MAP[b.cropId].name} • ${fmtBu(b.bushels)} bu stored`
+            : 'Empty';
+          return `<option value="${esc(b.id)}" ${hasGrain ? '' : 'disabled'}>${esc(b.name)} — ${esc(label)}</option>`;
+        })
+        .join('');
+
+      const prevBin = filledBins.find((b) => b.id === prevVal);
+      const chosenBin =
+        (prevBin && prevBin.cropId === selectedCropId ? prevBin : null) ||
+        filledBins.find((b) => b.cropId === selectedCropId) ||
+        prevBin ||
+        filledBins[0] ||
+        null;
+
+      if (chosenBin) {
+        binSelect.value = chosenBin.id;
+        if (chosenBin.cropId !== selectedCropId) {
+          selectedCropId = chosenBin.cropId;
+          document.querySelectorAll('.crop-pill').forEach((p) => {
+            p.classList.toggle('active', p.dataset.cropPill === selectedCropId);
+          });
+          renderCropBoard();
+        }
+      }
+    } else {
+      binSelect.innerHTML = farm.bins
+        .map((b) => {
+          const free = Math.max(0, Math.round(b.capacityBu - b.bushels));
+          const capStr = `${fmtBu(b.bushels)} / ${fmtBu(b.capacityBu)} bu`;
+          const cropLabel = b.bushels > 0 && b.cropId
+            ? `${CROP_MAP[b.cropId].name} • ${capStr}${free <= 0 ? ' (FULL)' : ` (${fmtBu(free)} bu free)`}`
+            : `Empty (${fmtBu(free)} bu free)`;
+          return `<option value="${esc(b.id)}">${esc(b.name)} — ${esc(cropLabel)}</option>`;
+        })
+        .join('');
+      const bestId = findNextAvailableBinId(farm, selectedCropId, prevVal || null);
+      if (bestId && farm.bins.some((b) => b.id === bestId)) {
+        binSelect.value = bestId;
+      }
     }
   }
 
@@ -526,9 +564,50 @@ function updateLoadPreview() {
     subEl.textContent = `${fmtBu(bu)} bu ${crop.name} @ $${price.toFixed(2)}/bu`;
     amtEl.textContent = fmtMoney(payout, true);
     amtEl.classList.remove('bin-mode');
+    submitBtn.disabled = false;
     submitBtn.textContent = 'Deliver Load to Elevator';
     warnEl?.classList.add('hidden');
     confirmWrap?.classList.add('hidden');
+  } else if (selectedDest === 'bin_to_elevator') {
+    confirmWrap?.classList.add('hidden');
+    if (confirmCb) confirmCb.checked = false;
+    const binSelect = document.getElementById('loadBinSelect');
+    const selectedBinId = binSelect?.value;
+    const bin = farm.bins.find((b) => b.id === selectedBinId);
+    if (!bin || bin.bushels <= 0 || !bin.cropId || !CROP_MAP[bin.cropId]) {
+      titleEl.textContent = 'No Grain in Home Bins';
+      subEl.textContent = "Haul a load with 'Truck to Farm' first, or switch to 'Truck to Elevator'.";
+      amtEl.textContent = '$0.00';
+      amtEl.classList.add('bin-mode');
+      submitBtn.textContent = 'No Grain in Home Bins';
+      submitBtn.disabled = true;
+      if (warnEl) {
+        warnEl.textContent = 'All of your home bins are currently empty. Store grain in a bin first before hauling from your farm to the elevator.';
+        warnEl.classList.remove('hidden');
+      }
+    } else {
+      const binCrop = CROP_MAP[bin.cropId];
+      const binPrice = dailyPrices[bin.cropId].price;
+      const actualSold = Math.min(bu, bin.bushels);
+      const payout = actualSold * binPrice;
+      const leftAfter = Math.max(0, bin.bushels - actualSold);
+      titleEl.textContent = `Haul from ${bin.name} to Elevator`;
+      subEl.textContent = `${fmtBu(actualSold)} bu ${binCrop.name} @ $${binPrice.toFixed(2)}/bu • ${
+        leftAfter > 0 ? `${fmtBu(leftAfter)} bu left in ${bin.name}` : `${bin.name} will be empty`
+      }`;
+      amtEl.textContent = fmtMoney(payout, true);
+      amtEl.classList.remove('bin-mode');
+      submitBtn.disabled = actualSold <= 0;
+      submitBtn.textContent = `Deliver from ${bin.name} to Elevator`;
+      if (warnEl) {
+        if (bu > bin.bushels) {
+          warnEl.textContent = `${bin.name} has ${fmtBu(bin.bushels)} bu left — this load will haul all ${fmtBu(bin.bushels)} bu and empty the bin.`;
+          warnEl.classList.remove('hidden');
+        } else {
+          warnEl.classList.add('hidden');
+        }
+      }
+    }
   } else {
     const binSelect = document.getElementById('loadBinSelect');
     const selectedBinId = binSelect?.value || farm.bins[0]?.id;
@@ -1298,7 +1377,20 @@ function wireEvents() {
     });
   });
 
-  document.getElementById('loadBinSelect').addEventListener('change', updateLoadPreview);
+  document.getElementById('loadBinSelect').addEventListener('change', (e) => {
+    if (selectedDest === 'bin_to_elevator') {
+      const farm = getActiveFarm(appState);
+      const bin = farm.bins.find((b) => b.id === e.target.value);
+      if (bin && bin.bushels > 0 && bin.cropId && CROP_MAP[bin.cropId] && bin.cropId !== selectedCropId) {
+        selectedCropId = bin.cropId;
+        document.querySelectorAll('.crop-pill').forEach((p) => {
+          p.classList.toggle('active', p.dataset.cropPill === selectedCropId);
+        });
+        renderCropBoard();
+      }
+    }
+    updateLoadPreview();
+  });
   document.getElementById('binMixConfirm').addEventListener('change', updateLoadPreview);
 
   document.getElementById('loadForm').addEventListener('submit', (e) => {
@@ -1324,6 +1416,29 @@ function wireEvents() {
       document.getElementById('loadNote').value = '';
       renderAll();
       showToast(`Sold ${fmtBu(bushels)} bu ${CROP_MAP[selectedCropId].name} for ${fmtMoney(res.entry.amount)}!`);
+    } else if (selectedDest === 'bin_to_elevator') {
+      const binId = document.getElementById('loadBinSelect').value;
+      const bin = farm.bins.find((b) => b.id === binId);
+      if (!bin || bin.bushels <= 0 || !bin.cropId || !CROP_MAP[bin.cropId]) {
+        showToast('No grain in the selected home bin.', true);
+        return;
+      }
+      const price = dailyPrices[bin.cropId].price;
+      const res = sellFromBin(appState, farm.id, {
+        binId: bin.id,
+        bushels,
+        pricePerBu: price,
+        dateStr: todayStr,
+        note,
+      });
+      if (!res.ok) {
+        showToast(res.error, true);
+        return;
+      }
+      saveState(res.state);
+      document.getElementById('loadNote').value = '';
+      renderAll();
+      showToast(`Hauled ${fmtBu(res.entry.bushels)} bu ${CROP_MAP[res.entry.cropId].name} from ${bin.name} to Elevator for +${fmtMoney(res.entry.amount)}!`);
     } else {
       const binId = document.getElementById('loadBinSelect').value;
       const allowMix = document.getElementById('binMixConfirm').checked;

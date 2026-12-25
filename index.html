@@ -5,13 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>1/64 Floor Farm Tracker</title>
   <meta name="robots" content="noindex, nofollow" />
-  <link rel="stylesheet" href="styles.css?v=6" />
+  <link rel="stylesheet" href="styles.css?v=7" />
   <script type="importmap">
     {
       "imports": {
-        "./market.js": "./market.js?v=6",
-        "./equipment.js": "./equipment.js?v=6",
-        "./store.js": "./store.js?v=6"
+        "./market.js": "./market.js?v=7",
+        "./equipment.js": "./equipment.js?v=7",
+        "./store.js": "./store.js?v=7"
       }
     }
   </script>
@@ -133,35 +133,37 @@
                 <div id="cropSelectPills" class="pill-grid"></div>
               </div>
 
-              <div class="row-split">
-                <div>
-                  <label class="field-label" for="loadBushels">2. Bushels in Truck</label>
-                  <input id="loadBushels" type="number" min="1" step="1" value="1100" required />
-                  <div class="quick-chips">
-                    <button type="button" class="chip" data-bu="550">550</button>
-                    <button type="button" class="chip" data-bu="850">850</button>
-                    <button type="button" class="chip active" data-bu="1100">1,100</button>
-                    <button type="button" class="chip" data-bu="1500">1,500</button>
-                  </div>
+              <div>
+                <label class="field-label" for="loadBushels">2. Bushels in Truck</label>
+                <input id="loadBushels" type="number" min="1" step="1" value="1100" required />
+                <div class="quick-chips">
+                  <button type="button" class="chip" data-bu="550">550</button>
+                  <button type="button" class="chip" data-bu="850">850</button>
+                  <button type="button" class="chip active" data-bu="1100">1,100</button>
+                  <button type="button" class="chip" data-bu="1500">1,500</button>
                 </div>
+              </div>
 
-                <div>
-                  <label class="field-label">3. Destination</label>
-                  <div class="dest-toggle">
-                    <button type="button" class="dest-btn active" data-dest="elevator">
-                      Grain Elevator
-                      <span>Get Paid Today</span>
-                    </button>
-                    <button type="button" class="dest-btn" data-dest="bin">
-                      Home Grain Bin
-                      <span>Store ($0 Paid)</span>
-                    </button>
-                  </div>
+              <div>
+                <label class="field-label">3. Haul Route</label>
+                <div class="dest-toggle">
+                  <button type="button" class="dest-btn active" data-dest="elevator">
+                    Truck to Elevator
+                    <span>Get Paid Today</span>
+                  </button>
+                  <button type="button" class="dest-btn" data-dest="bin">
+                    Truck to Farm
+                    <span>Store in Bin ($0 Paid)</span>
+                  </button>
+                  <button type="button" class="dest-btn" data-dest="bin_to_elevator">
+                    Truck to Elevator from Farm
+                    <span>Empty Bin &amp; Get Paid</span>
+                  </button>
                 </div>
               </div>
 
               <div id="binPickerGroup" class="hidden">
-                <label class="field-label" for="loadBinSelect">Choose Home Bin</label>
+                <label id="binPickerLabel" class="field-label" for="loadBinSelect">Choose Home Bin</label>
                 <select id="loadBinSelect"></select>
                 <p id="binMixWarning" class="warn-box hidden"></p>
                 <label id="binMixConfirmWrap" class="checkbox-row hidden">
@@ -787,6 +789,6 @@
   <!-- Toast -->
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
-  <script type="module" src="app.js?v=6"></script>
+  <script type="module" src="app.js?v=7"></script>
 </body>
 </html>

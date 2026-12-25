@@ -631,7 +631,7 @@ textarea:focus {
 
 .dest-toggle {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
 }
 
@@ -666,6 +666,11 @@ textarea:focus {
 .dest-btn[data-dest="bin"].active {
   background: var(--accent-soft);
   border-color: var(--accent);
+}
+
+.dest-btn[data-dest="bin_to_elevator"].active {
+  background: rgba(56, 189, 248, 0.14);
+  border-color: #38bdf8;
 }
 
 .adj-btn.spend.active {
@@ -1603,6 +1608,7 @@ textarea:focus {
   .equip-search-row,
   .pill-grid,
   .row-split,
+  .dest-toggle,
   .bin-summary-strip {
     grid-template-columns: 1fr;
   }

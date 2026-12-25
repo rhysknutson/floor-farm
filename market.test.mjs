@@ -373,6 +373,8 @@ test('equipment marketplace has all 111 models and 10 non-repeating daily sales'
     'New Holland TJ530',
     'Chevy C70 Grain Truck',
     'Case Super M',
+    'Case IH 580 4WD',
+    'Case IH 595 Quadtrac',
     'Case AF11 Combine',
     'John Deere 9RX 710',
     'John Deere X9 1100 w/ Tracks',
@@ -387,6 +389,13 @@ test('equipment marketplace has all 111 models and 10 non-repeating daily sales'
   for (const req of requiredNames) {
     assert.ok(namesSet.has(req), `Missing required model: ${req}`);
   }
+
+  const m580 = EQUIPMENT_MODELS.find((m) => m.name === 'Case IH 580 4WD');
+  const m595 = EQUIPMENT_MODELS.find((m) => m.name === 'Case IH 595 Quadtrac');
+  assert.equal(m580.category, 'Tractors');
+  assert.deepEqual(m580.yearRange, [2015, 2018]);
+  assert.equal(m595.category, 'Tractors');
+  assert.deepEqual(m595.yearRange, [2015, 2018]);
 
   for (const cat of EQUIPMENT_CATEGORIES) {
     const matches = EQUIPMENT_MODELS.filter((m) => m.category === cat);
@@ -441,6 +450,8 @@ test('equipment marketplace has all 111 models and 10 non-repeating daily sales'
     ['nh 12 row', '12 row'],
     ['tj530', 'tj530'],
     ['chevy c70', 'c70'],
+    ['580 4wd', '580'],
+    ['595 quadtrac', '595'],
   ];
   for (const [q, expected] of queries) {
     const found = searchEquipmentListings(dayA, { query: q });
