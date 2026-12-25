@@ -643,6 +643,24 @@ textarea:focus {
   gap: 8px;
 }
 
+.adj-toggle {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.yearly-expense-card {
+  margin-bottom: 16px;
+}
+
+.yearly-expense-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 14px;
+}
+
 .dest-btn,
 .adj-btn {
   background: #121a15;
@@ -2201,7 +2219,7 @@ textarea:focus {
               <h3>Buy / Sell Equipment &amp; Adjust Money</h3>
             </div>
             <form id="cashAdjustForm" class="stack-sm">
-              <div class="dest-toggle">
+              <div class="adj-toggle">
                 <button type="button" class="adj-btn active spend" data-kind="spend">
                   − Spend Money
                   <span>Buy equipment, land, fuel</span>
@@ -2232,6 +2250,24 @@ textarea:focus {
             </form>
           </section>
         </div>
+
+        <!-- Yearly Farm Expenses (Manual) -->
+        <section class="card yearly-expense-card">
+          <div class="yearly-expense-row">
+            <div>
+              <div class="card-head" style="margin-bottom:4px">
+                <h3>Yearly Farm Expenses</h3>
+                <span class="badge badge-red">−$250,000</span>
+              </div>
+              <p class="muted small" style="margin:0">
+                Covers fertilizer, seed, chemical, fuel, and yearly farm costs. Only deducts when you click the button (never automatic).
+              </p>
+            </div>
+            <button id="btnYearlyExpenses" type="button" class="btn btn-danger btn-lg">
+              − Pay Yearly Expenses ($250,000)
+            </button>
+          </div>
+        </section>
 
         <!-- Full Ledger -->
         <section class="card">
@@ -7476,6 +7512,25 @@ function wireEvents() {
   });
 
   // Bank & Equipment tab
+  document.getElementById('btnYearlyExpenses')?.addEventListener('click', () => {
+    const farm = getActiveFarm(appState);
+    const res = adjustCash(
+      appState,
+      farm.id,
+      250000,
+      'spend',
+      'Yearly Expenses',
+      'Yearly farm expenses (fertilizer, seed, etc.)'
+    );
+    if (!res.ok) {
+      showToast(res.error, true);
+      return;
+    }
+    saveState(res.state);
+    renderAll();
+    showToast(`Deducted $250,000.00 for yearly farm expenses from ${farm.name}.`);
+  });
+
   document.getElementById('setCashForm').addEventListener('submit', (e) => {
     e.preventDefault();
     const farm = getActiveFarm(appState);

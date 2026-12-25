@@ -1915,6 +1915,25 @@ function wireEvents() {
   });
 
   // Bank & Equipment tab
+  document.getElementById('btnYearlyExpenses')?.addEventListener('click', () => {
+    const farm = getActiveFarm(appState);
+    const res = adjustCash(
+      appState,
+      farm.id,
+      250000,
+      'spend',
+      'Yearly Expenses',
+      'Yearly farm expenses (fertilizer, seed, etc.)'
+    );
+    if (!res.ok) {
+      showToast(res.error, true);
+      return;
+    }
+    saveState(res.state);
+    renderAll();
+    showToast(`Deducted $250,000.00 for yearly farm expenses from ${farm.name}.`);
+  });
+
   document.getElementById('setCashForm').addEventListener('submit', (e) => {
     e.preventDefault();
     const farm = getActiveFarm(appState);

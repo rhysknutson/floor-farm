@@ -5,13 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>1/64 Floor Farm Tracker</title>
   <meta name="robots" content="noindex, nofollow" />
-  <link rel="stylesheet" href="styles.css?v=7" />
+  <link rel="stylesheet" href="styles.css?v=8" />
   <script type="importmap">
     {
       "imports": {
-        "./market.js": "./market.js?v=7",
-        "./equipment.js": "./equipment.js?v=7",
-        "./store.js": "./store.js?v=7"
+        "./market.js": "./market.js?v=8",
+        "./equipment.js": "./equipment.js?v=8",
+        "./store.js": "./store.js?v=8"
       }
     }
   </script>
@@ -579,7 +579,7 @@
               <h3>Buy / Sell Equipment &amp; Adjust Money</h3>
             </div>
             <form id="cashAdjustForm" class="stack-sm">
-              <div class="dest-toggle">
+              <div class="adj-toggle">
                 <button type="button" class="adj-btn active spend" data-kind="spend">
                   − Spend Money
                   <span>Buy equipment, land, fuel</span>
@@ -610,6 +610,24 @@
             </form>
           </section>
         </div>
+
+        <!-- Yearly Farm Expenses (Manual) -->
+        <section class="card yearly-expense-card">
+          <div class="yearly-expense-row">
+            <div>
+              <div class="card-head" style="margin-bottom:4px">
+                <h3>Yearly Farm Expenses</h3>
+                <span class="badge badge-red">−$250,000</span>
+              </div>
+              <p class="muted small" style="margin:0">
+                Covers fertilizer, seed, chemical, fuel, and yearly farm costs. Only deducts when you click the button (never automatic).
+              </p>
+            </div>
+            <button id="btnYearlyExpenses" type="button" class="btn btn-danger btn-lg">
+              − Pay Yearly Expenses ($250,000)
+            </button>
+          </div>
+        </section>
 
         <!-- Full Ledger -->
         <section class="card">
@@ -789,6 +807,6 @@
   <!-- Toast -->
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
-  <script type="module" src="app.js?v=7"></script>
+  <script type="module" src="app.js?v=8"></script>
 </body>
 </html>
