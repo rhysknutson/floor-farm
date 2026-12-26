@@ -838,7 +838,9 @@ test('placeAuctionBid, settleExpiredAuctions (win + loss), and Undo work cleanly
   assert.equal(state.farms[0].cash, 1000000 - winBidAmt);
   assert.equal(state.farms[0].equipment.length, 1);
   assert.ok(state.farms[0].equipment[0].resalePrice < winBidAmt);
+  assert.equal(state.farms[0].ledger[0].type, 'equip_spend');
   assert.equal(state.farms[0].ledger[0].category, 'Won Auction');
+  assert.equal(state.farms[0].ledger[0].amount, -winBidAmt);
 
   if (hasStrongAi) {
     const loseRec = state.auctions.settled[loseLot.lotId];
@@ -851,6 +853,28 @@ test('placeAuctionBid, settleExpiredAuctions (win + loss), and Undo work cleanly
   assert.equal(undo.ok, true);
   assert.equal(undo.state.farms[0].cash, 1000000);
   assert.equal(undo.state.farms[0].equipment.length, 0);
+
+  // If the winning farmId no longer exists, settleExpiredAuctions falls back to the active farm and still deducts cash
+  let orphanState = createDefaultState();
+  orphanState = setCashBalance(orphanState, 'farm-1', 800000, 'Start').state;
+  orphanState.auctions.bids[winLot.lotId] = [
+    {
+      clientId: 'pc-orphan-test',
+      farmId: 'deleted-farm-99',
+      farmName: 'Old Deleted Farm',
+      amount: winBidAmt,
+      atMs: winLot.startMs + 5000,
+    },
+  ];
+  const orphanSettled = settleExpiredAuctions(orphanState, winLot.endMs + 10000, 'pc-orphan-test');
+  assert.equal(orphanSettled.settledNow.length, 1);
+  assert.equal(orphanSettled.settledNow[0].outcome, 'won');
+  assert.equal(orphanSettled.settledNow[0].farmId, 'farm-1');
+  assert.equal(orphanSettled.state.farms[0].cash, 800000 - winBidAmt);
+  assert.equal(orphanSettled.state.farms[0].equipment.length, 1);
+  assert.equal(orphanSettled.state.farms[0].ledger[0].type, 'equip_spend');
+  assert.equal(orphanSettled.state.farms[0].ledger[0].category, 'Won Auction');
+  assert.equal(orphanSettled.state.farms[0].ledger[0].amount, -winBidAmt);
 });
 
 test('multi-computer auctions allow two PCs (even same farmId) to outbid each other and charge only the winner', () => {

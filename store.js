@@ -1214,7 +1214,8 @@ export function settleExpiredAuctions(state, nowMs = Date.now(), localClientId =
       (finalState.highBidder.clientId || safeClientId) === safeClientId
     );
     if (localWon) {
-      const winnerFarmId = finalState.highBidder.farmId;
+      const winnerFarm = findFarm(next, finalState.highBidder.farmId) || getActiveFarm(next);
+      const winnerFarmId = winnerFarm.id;
       const winDate = getLocalDateStr(new Date(lot.endMs));
       const buyRes = buyEquipment(next, winnerFarmId, {
         listingId: lot.lotId,
@@ -1242,7 +1243,7 @@ export function settleExpiredAuctions(state, nowMs = Date.now(), localClientId =
           brand: lot.brand,
           category: lot.category,
           outcome: 'won',
-          winnerName: finalState.highBidder.name,
+          winnerName: finalState.highBidder.name || winnerFarm.name,
           farmId: winnerFarmId,
           finalBid: finalState.currentBid,
           marketPrice: lot.marketPrice,

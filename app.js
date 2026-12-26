@@ -88,7 +88,6 @@ const CATEGORIES = {
 
 let startupOverflowMoves = [];
 let startupAutoDairyPaid = [];
-let startupSettledAuctions = [];
 let appState = loadState();
 let todayStr = getLocalDateStr();
 let currentMarketSlot = getMarketSlotInfo();
@@ -102,6 +101,7 @@ let lastSyncError = '';
 let serverClockOffsetMs = 0;
 let auctionSyncInFlight = false;
 let lastRemoteSyncMs = 0;
+let hasCompletedInitialSync = false;
 const inFlightPushKeys = new Set();
 
 function makeBidSyncKey(lotId, clientId, farmId, amount, atMs) {
@@ -134,12 +134,6 @@ let prevOutbidLotIds = new Set();
   if (autoRes.paid.length > 0) {
     startupAutoDairyPaid = autoRes.paid;
     appState = autoRes.state;
-    changed = true;
-  }
-  const aucRes = settleExpiredAuctions(appState, Date.now(), localClientId);
-  if (aucRes.settledNow.length > 0) {
-    startupSettledAuctions = aucRes.settledNow;
-    appState = aucRes.state;
     changed = true;
   }
   if (changed) {
@@ -489,22 +483,54 @@ function updateAuctionSyncPill() {
   }
 }
 
+function renderAfterAuctionSettlement() {
+  renderHeader();
+  renderBankTab();
+  renderEquipmentTab();
+  const activeEl = document.activeElement;
+  const typingInAuction = activeEl && (
+    activeEl.matches('[data-custom-bid-input]') ||
+    activeEl.id === 'auctionRoomInput'
+  );
+  if (activeTab === 'auctions' && !typingInAuction) {
+    renderAuctionsTab();
+  }
+}
+
+function announceSettledAuctions(settledNow) {
+  for (const s of settledNow) {
+    if (s.outcome === 'won') {
+      showToast(`Auction won! ${s.title} — -${fmtMoneyShort(s.finalBid)} deducted from cash & added to Shed!`);
+    } else {
+      showToast(`Auction ended: ${s.title} sold to ${s.winnerName} for ${fmtMoneyShort(s.finalBid)} (no charge).`);
+    }
+  }
+}
+
 async function syncAuctionBidsFromServer({ silent = false } = {}) {
   if (auctionSyncInFlight) return;
   auctionSyncInFlight = true;
   lastRemoteSyncMs = Date.now();
   const roomCode = appState.auctions?.roomCode || AUCTION_SYNC_CONFIG.defaultRoom;
-  const minSlotIdx = Math.max(0, currentAuctionSlot.slotIdx - 2);
+  const minSlotIdx = Math.max(0, currentAuctionSlot.slotIdx - 6);
 
   try {
     const res = await fetchRemoteAuctionBids(roomCode, minSlotIdx);
     if (!res.ok) {
+      hasCompletedInitialSync = true;
       auctionSyncState = 'offline';
       lastSyncError = res.error || 'Error';
       updateAuctionSyncPill();
+      const offlineSettled = settleExpiredAuctions(appState, getSyncedNowMs(), localClientId);
+      if (offlineSettled.settledNow.length > 0) {
+        saveState(offlineSettled.state);
+        announceSettledAuctions(offlineSettled.settledNow);
+        renderAfterAuctionSettlement();
+      }
       if (!silent) showToast(`Auction sync offline (${res.error}). Local bidding still works.`, true);
       return;
     }
+    hasCompletedInitialSync = true;
     const prevOffset = serverClockOffsetMs;
     if (Number.isFinite(res.serverNowMs)) {
       serverClockOffsetMs = res.serverNowMs - Date.now();
@@ -559,13 +585,7 @@ async function syncAuctionBidsFromServer({ silent = false } = {}) {
     if (stateChanged || clockShifted) {
       if (stateChanged) {
         saveState(settledRes.state);
-        for (const s of settledRes.settledNow) {
-          if (s.outcome === 'won') {
-            showToast(`Auction won! ${s.title} added to shed for ${fmtMoneyShort(s.finalBid)}!`);
-          } else {
-            showToast(`Auction ended: ${s.title} sold to ${s.winnerName} for ${fmtMoneyShort(s.finalBid)}.`);
-          }
-        }
+        announceSettledAuctions(settledRes.settledNow);
       }
       const farm = getActiveFarm(appState);
       const { outbidIds } = getAuctionStatusCounts(farm, nowMs);
@@ -581,14 +601,18 @@ async function syncAuctionBidsFromServer({ silent = false } = {}) {
         }
       }
       prevOutbidLotIds = outbidIds;
-      renderHeader();
-      const activeEl = document.activeElement;
-      const typingInAuction = activeEl && (
-        activeEl.matches('[data-custom-bid-input]') ||
-        activeEl.id === 'auctionRoomInput'
-      );
-      if (activeTab === 'auctions' && !typingInAuction) {
-        renderAuctionsTab();
+      if (settledRes.settledNow.length > 0) {
+        renderAfterAuctionSettlement();
+      } else {
+        renderHeader();
+        const activeEl = document.activeElement;
+        const typingInAuction = activeEl && (
+          activeEl.matches('[data-custom-bid-input]') ||
+          activeEl.id === 'auctionRoomInput'
+        );
+        if (activeTab === 'auctions' && !typingInAuction) {
+          renderAuctionsTab();
+        }
       }
     }
     updateAuctionSyncPill();
@@ -602,6 +626,7 @@ function checkAuctionProgress() {
   const nowMs = getSyncedNowMs();
   const nextSlot = getAuctionSlotInfo(new Date(nowMs));
   let needsRender = false;
+  let settledChanged = false;
 
   if (nextSlot.slotIdx !== currentAuctionSlot.slotIdx) {
     currentAuctionSlot = nextSlot;
@@ -612,16 +637,13 @@ function checkAuctionProgress() {
     syncAuctionBidsFromServer({ silent: true });
   }
 
-  const settledRes = settleExpiredAuctions(appState, nowMs, localClientId);
-  if (settledRes.settledNow.length > 0) {
-    saveState(settledRes.state);
-    needsRender = true;
-    for (const s of settledRes.settledNow) {
-      if (s.outcome === 'won') {
-        showToast(`Auction won! ${s.title} added to shed for ${fmtMoneyShort(s.finalBid)}!`);
-      } else {
-        showToast(`Auction ended: ${s.title} sold to ${s.winnerName} for ${fmtMoneyShort(s.finalBid)}.`);
-      }
+  if (hasCompletedInitialSync && auctionSyncState === 'offline') {
+    const settledRes = settleExpiredAuctions(appState, nowMs, localClientId);
+    if (settledRes.settledNow.length > 0) {
+      saveState(settledRes.state);
+      settledChanged = true;
+      needsRender = true;
+      announceSettledAuctions(settledRes.settledNow);
     }
   }
 
@@ -649,7 +671,9 @@ function checkAuctionProgress() {
     syncAuctionBidsFromServer({ silent: true });
   }
 
-  if (needsRender) {
+  if (settledChanged) {
+    renderAfterAuctionSettlement();
+  } else if (needsRender) {
     renderHeader();
     const activeEl = document.activeElement;
     const typingInAuction = activeEl && (
@@ -1694,7 +1718,7 @@ function renderAuctionsTab() {
           ? '<span class="badge badge-green">WON</span>'
           : '<span class="badge badge-red">LOST</span>';
         const info = won
-          ? `Won by <strong>${esc(rec.winnerName)}</strong> for ${fmtMoneyShort(rec.finalBid)} (est. ${fmtMoneyShort(rec.marketPrice)}) — added to Shed`
+          ? `Won by <strong>${esc(rec.winnerName)}</strong> — <strong class="error-text">-${fmtMoneyShort(rec.finalBid)}</strong> deducted from bank &amp; added to Shed (est. ${fmtMoneyShort(rec.marketPrice)})`
           : `Sold to <strong>${esc(rec.winnerName)}</strong> for ${fmtMoneyShort(rec.finalBid)} (no charge to you)`;
         return `
           <div class="auction-result-row">
@@ -2795,15 +2819,6 @@ function init() {
   updateCountdown();
   setInterval(updateCountdown, 1000);
   syncAuctionBidsFromServer({ silent: true });
-  if (startupSettledAuctions.length > 0) {
-    const wins = startupSettledAuctions.filter((s) => s.outcome === 'won');
-    if (wins.length > 0) {
-      showToast(`Auction win${wins.length === 1 ? '' : 's'}! ${wins.map((w) => w.title).join(', ')} added to your shed!`);
-    } else {
-      showToast(`${startupSettledAuctions.length} auction${startupSettledAuctions.length === 1 ? '' : 's'} ended — check Recent Auction Results.`);
-    }
-    startupSettledAuctions = [];
-  }
   if (startupAutoDairyPaid.length > 0) {
     const total = startupAutoDairyPaid.reduce((s, p) => s + p.amount, 0);
     startupAutoDairyPaid = [];
