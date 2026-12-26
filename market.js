@@ -159,18 +159,18 @@ function getSignal(price, basePrice) {
   return 'NORMAL';
 }
 
-export function getMarketSlotInfo(now = new Date()) {
-  const d = now instanceof Date ? now : new Date(now);
-  const dateStr = getLocalDateStr(d);
-  const dayIdx = dayIndexFromDateStr(dateStr);
-  const half = d.getHours() >= 12 ? 1 : 0;
-  const slotIdx = Math.max(0, dayIdx * 2 + half);
-  const [y, m, day] = dateStr.split('-').map(Number);
-  const startHour = half === 0 ? 0 : 12;
-  const startMs = new Date(y, m - 1, day, startHour, 0, 0, 0).getTime();
-  const endMs = new Date(y, m - 1, day, startHour + 12, 0, 0, 0).getTime();
+export const SLOT_EPOCH_UTC_MS = Date.UTC(2025, 0, 1, 6, 0, 0, 0);
+export const TWELVE_HOURS_MS = 12 * 3600 * 1000;
+
+export function getMarketSlotBounds(slotIdx) {
+  const safeSlot = Math.max(0, Math.floor(Number(slotIdx) || 0));
+  const dayIdx = Math.floor(safeSlot / 2);
+  const half = safeSlot % 2;
+  const dateStr = addDays(EPOCH_DATE, dayIdx);
+  const startMs = SLOT_EPOCH_UTC_MS + safeSlot * TWELVE_HOURS_MS;
+  const endMs = startMs + TWELVE_HOURS_MS;
   return {
-    slotIdx,
+    slotIdx: safeSlot,
     dateStr,
     half,
     label: half === 0 ? 'AM Market' : 'PM Market',
@@ -178,6 +178,13 @@ export function getMarketSlotInfo(now = new Date()) {
     startMs,
     endMs,
   };
+}
+
+export function getMarketSlotInfo(now = new Date()) {
+  const nowMs = now instanceof Date ? now.getTime() : Number(now);
+  const safeNowMs = Number.isFinite(nowMs) ? nowMs : Date.now();
+  const slotIdx = Math.max(0, Math.floor((safeNowMs - SLOT_EPOCH_UTC_MS) / TWELVE_HOURS_MS));
+  return getMarketSlotBounds(slotIdx);
 }
 
 export function resolveMarketSlotIdx(slotOrDate) {
@@ -201,8 +208,9 @@ export function resolveMarketSlotIdx(slotOrDate) {
 
 export function msUntilNext12HourSlot(now = new Date()) {
   const nowMs = now instanceof Date ? now.getTime() : Number(now);
-  const info = getMarketSlotInfo(new Date(nowMs));
-  return Math.max(0, info.endMs - nowMs);
+  const safeNowMs = Number.isFinite(nowMs) ? nowMs : Date.now();
+  const info = getMarketSlotInfo(safeNowMs);
+  return Math.max(0, info.endMs - safeNowMs);
 }
 
 export function getDailyPrices(slotOrDate = getMarketSlotInfo().slotIdx) {

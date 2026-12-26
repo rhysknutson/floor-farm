@@ -1,4 +1,4 @@
-import { dayIndexFromDateStr, getLocalDateStr, mulberry32 } from './market.js';
+import { getMarketSlotBounds, getMarketSlotInfo, mulberry32 } from './market.js';
 import { EQUIPMENT_MODELS } from './equipment.js';
 
 export const AUCTION_LOT_COUNT = 5;
@@ -74,31 +74,26 @@ function auctionFormatDateFromDayIdx(dayIdx) {
 }
 
 export function getSlotBoundsFromIdx(slotIdx) {
-  const safeSlot = Math.max(0, Math.floor(Number(slotIdx) || 0));
-  const dayIdx = Math.floor(safeSlot / 2);
-  const half = safeSlot % 2;
-  const dateStr = auctionFormatDateFromDayIdx(dayIdx);
-  const [y, m, day] = dateStr.split('-').map(Number);
-  const startHour = half === 0 ? 0 : 12;
-  const startMs = new Date(y, m - 1, day, startHour, 0, 0, 0).getTime();
-  const endMs = new Date(y, m - 1, day, startHour + 12, 0, 0, 0).getTime();
-  const label = half === 0 ? '12:00 AM – 12:00 PM' : '12:00 PM – 12:00 AM';
-  return { slotIdx: safeSlot, dateStr, half, startMs, endMs, label };
+  const bounds = getMarketSlotBounds(slotIdx);
+  return {
+    slotIdx: bounds.slotIdx,
+    dateStr: bounds.dateStr,
+    half: bounds.half,
+    startMs: bounds.startMs,
+    endMs: bounds.endMs,
+    label: bounds.windowLabel,
+  };
 }
 
 export function getAuctionSlotInfo(now = new Date()) {
-  const d = now instanceof Date ? now : new Date(now);
-  const dateStr = getLocalDateStr(d);
-  const dayIdx = dayIndexFromDateStr(dateStr);
-  const half = d.getHours() >= 12 ? 1 : 0;
-  const slotIdx = Math.max(0, dayIdx * 2 + half);
-  return getSlotBoundsFromIdx(slotIdx);
+  return getSlotBoundsFromIdx(getMarketSlotInfo(now).slotIdx);
 }
 
 export function msUntilAuctionSlotEnd(now = new Date()) {
   const nowMs = now instanceof Date ? now.getTime() : Number(now);
-  const info = getAuctionSlotInfo(new Date(nowMs));
-  return Math.max(0, info.endMs - nowMs);
+  const safeNowMs = Number.isFinite(nowMs) ? nowMs : Date.now();
+  const info = getAuctionSlotInfo(safeNowMs);
+  return Math.max(0, info.endMs - safeNowMs);
 }
 
 function pickAuctionModelIndices(slotIdx, totalModels, count, excludeSet = new Set()) {

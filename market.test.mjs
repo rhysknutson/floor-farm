@@ -33,6 +33,7 @@ import {
 
 import {
   AUCTION_LOT_COUNT,
+  getSlotBoundsFromIdx,
   getAuctionSlotInfo,
   getAuctionLotsForSlot,
   resolveAuctionLotState,
@@ -707,10 +708,19 @@ test('sellLogs, sellBeefCows, dairy monthly payouts, dairy quota sales, and undo
 });
 
 test('12-hour auctions rotate 5 unique lots with zero back-to-back repeats and strict anti-cheat AI budgets', () => {
-  const slotInfo = getAuctionSlotInfo(new Date(2026, 11, 24, 15, 30, 0));
+  const sampleTs = Date.UTC(2026, 11, 24, 21, 30, 0);
+  const slotInfo = getAuctionSlotInfo(new Date(sampleTs));
+  const marketInfo = getMarketSlotInfo(new Date(sampleTs));
+  const boundsFromIdx = getSlotBoundsFromIdx(slotInfo.slotIdx);
   assert.equal(slotInfo.half, 1);
   assert.equal(slotInfo.label, '12:00 PM – 12:00 AM');
-  assert.ok(msUntilAuctionSlotEnd(new Date(2026, 11, 24, 15, 30, 0)) > 0);
+  assert.equal(slotInfo.slotIdx, marketInfo.slotIdx);
+  assert.equal(slotInfo.startMs, marketInfo.startMs);
+  assert.equal(slotInfo.endMs, marketInfo.endMs);
+  assert.equal(boundsFromIdx.startMs, slotInfo.startMs);
+  assert.equal(boundsFromIdx.endMs, slotInfo.endMs);
+  assert.equal(boundsFromIdx.endMs - boundsFromIdx.startMs, 12 * 3600 * 1000);
+  assert.ok(msUntilAuctionSlotEnd(new Date(sampleTs)) > 0);
 
   const lotsA = getAuctionLotsForSlot(slotInfo.slotIdx);
   const lotsB = getAuctionLotsForSlot(slotInfo.slotIdx);

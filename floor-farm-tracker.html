@@ -2833,18 +2833,17 @@ function getSignal(price, basePrice) {
   if (price <= basePrice * 0.88) return 'LOW';
   return 'NORMAL';
 }
-function getMarketSlotInfo(now = new Date()) {
-  const d = now instanceof Date ? now : new Date(now);
-  const dateStr = getLocalDateStr(d);
-  const dayIdx = dayIndexFromDateStr(dateStr);
-  const half = d.getHours() >= 12 ? 1 : 0;
-  const slotIdx = Math.max(0, dayIdx * 2 + half);
-  const [y, m, day] = dateStr.split('-').map(Number);
-  const startHour = half === 0 ? 0 : 12;
-  const startMs = new Date(y, m - 1, day, startHour, 0, 0, 0).getTime();
-  const endMs = new Date(y, m - 1, day, startHour + 12, 0, 0, 0).getTime();
+const SLOT_EPOCH_UTC_MS = Date.UTC(2025, 0, 1, 6, 0, 0, 0);
+const TWELVE_HOURS_MS = 12 * 3600 * 1000;
+function getMarketSlotBounds(slotIdx) {
+  const safeSlot = Math.max(0, Math.floor(Number(slotIdx) || 0));
+  const dayIdx = Math.floor(safeSlot / 2);
+  const half = safeSlot % 2;
+  const dateStr = addDays(EPOCH_DATE, dayIdx);
+  const startMs = SLOT_EPOCH_UTC_MS + safeSlot * TWELVE_HOURS_MS;
+  const endMs = startMs + TWELVE_HOURS_MS;
   return {
-    slotIdx,
+    slotIdx: safeSlot,
     dateStr,
     half,
     label: half === 0 ? 'AM Market' : 'PM Market',
@@ -2852,6 +2851,12 @@ function getMarketSlotInfo(now = new Date()) {
     startMs,
     endMs,
   };
+}
+function getMarketSlotInfo(now = new Date()) {
+  const nowMs = now instanceof Date ? now.getTime() : Number(now);
+  const safeNowMs = Number.isFinite(nowMs) ? nowMs : Date.now();
+  const slotIdx = Math.max(0, Math.floor((safeNowMs - SLOT_EPOCH_UTC_MS) / TWELVE_HOURS_MS));
+  return getMarketSlotBounds(slotIdx);
 }
 function resolveMarketSlotIdx(slotOrDate) {
   if (typeof slotOrDate === 'number' && Number.isFinite(slotOrDate)) {
@@ -2873,8 +2878,9 @@ function resolveMarketSlotIdx(slotOrDate) {
 }
 function msUntilNext12HourSlot(now = new Date()) {
   const nowMs = now instanceof Date ? now.getTime() : Number(now);
-  const info = getMarketSlotInfo(new Date(nowMs));
-  return Math.max(0, info.endMs - nowMs);
+  const safeNowMs = Number.isFinite(nowMs) ? nowMs : Date.now();
+  const info = getMarketSlotInfo(safeNowMs);
+  return Math.max(0, info.endMs - safeNowMs);
 }
 function getDailyPrices(slotOrDate = getMarketSlotInfo().slotIdx) {
   const effectiveIdx = resolveMarketSlotIdx(slotOrDate);
@@ -4803,29 +4809,24 @@ function auctionFormatDateFromDayIdx(dayIdx) {
   return `${d.getUTCFullYear()}-${auctionPad2(d.getUTCMonth() + 1)}-${auctionPad2(d.getUTCDate())}`;
 }
 function getSlotBoundsFromIdx(slotIdx) {
-  const safeSlot = Math.max(0, Math.floor(Number(slotIdx) || 0));
-  const dayIdx = Math.floor(safeSlot / 2);
-  const half = safeSlot % 2;
-  const dateStr = auctionFormatDateFromDayIdx(dayIdx);
-  const [y, m, day] = dateStr.split('-').map(Number);
-  const startHour = half === 0 ? 0 : 12;
-  const startMs = new Date(y, m - 1, day, startHour, 0, 0, 0).getTime();
-  const endMs = new Date(y, m - 1, day, startHour + 12, 0, 0, 0).getTime();
-  const label = half === 0 ? '12:00 AM – 12:00 PM' : '12:00 PM – 12:00 AM';
-  return { slotIdx: safeSlot, dateStr, half, startMs, endMs, label };
+  const bounds = getMarketSlotBounds(slotIdx);
+  return {
+    slotIdx: bounds.slotIdx,
+    dateStr: bounds.dateStr,
+    half: bounds.half,
+    startMs: bounds.startMs,
+    endMs: bounds.endMs,
+    label: bounds.windowLabel,
+  };
 }
 function getAuctionSlotInfo(now = new Date()) {
-  const d = now instanceof Date ? now : new Date(now);
-  const dateStr = getLocalDateStr(d);
-  const dayIdx = dayIndexFromDateStr(dateStr);
-  const half = d.getHours() >= 12 ? 1 : 0;
-  const slotIdx = Math.max(0, dayIdx * 2 + half);
-  return getSlotBoundsFromIdx(slotIdx);
+  return getSlotBoundsFromIdx(getMarketSlotInfo(now).slotIdx);
 }
 function msUntilAuctionSlotEnd(now = new Date()) {
   const nowMs = now instanceof Date ? now.getTime() : Number(now);
-  const info = getAuctionSlotInfo(new Date(nowMs));
-  return Math.max(0, info.endMs - nowMs);
+  const safeNowMs = Number.isFinite(nowMs) ? nowMs : Date.now();
+  const info = getAuctionSlotInfo(safeNowMs);
+  return Math.max(0, info.endMs - safeNowMs);
 }
 
 function pickAuctionModelIndices(slotIdx, totalModels, count, excludeSet = new Set()) {
@@ -5195,7 +5196,7 @@ const AUCTION_SYNC_CONFIG = {
   defaultRoom: 'prairie-64',
   roomHeader: 'x-room-code',
 };
-const APP_SYNC_VERSION = 'v13';
+const APP_SYNC_VERSION = 'v14';
 const CLIENT_ID_STORAGE_KEY = 'floor-farm-tracker.clientId';
 function normalizeRoomCode(raw) {
   const cleaned = String(raw || '')
@@ -6767,6 +6768,11 @@ let lastSyncError = '';
 let serverClockOffsetMs = 0;
 let auctionSyncInFlight = false;
 let lastRemoteSyncMs = 0;
+const inFlightPushKeys = new Set();
+
+function makeBidSyncKey(lotId, clientId, farmId, amount, atMs) {
+  return `${lotId}|${clientId}|${farmId}|${Math.round(Number(amount) || 0)}|${Math.round(Number(atMs) || 0)}`;
+}
 
 function getSyncedNowMs() {
   return Date.now() + serverClockOffsetMs;
@@ -7079,7 +7085,7 @@ function checkLockState() {
 }
 
 function refreshMarketIfNewSlot() {
-  const nextSlot = getMarketSlotInfo();
+  const nextSlot = getMarketSlotInfo(new Date(getSyncedNowMs()));
   if (nextSlot.slotIdx !== currentMarketSlot.slotIdx) {
     const newDay = nextSlot.dateStr !== todayStr;
     currentMarketSlot = nextSlot;
@@ -7136,15 +7142,16 @@ function updateAuctionSyncPill() {
   const pill = document.getElementById('auctionSyncStatus');
   if (!pill) return;
   const room = appState.auctions?.roomCode || AUCTION_SYNC_CONFIG.defaultRoom;
+  const slotTag = `#${currentAuctionSlot.slotIdx}`;
   pill.classList.remove('online', 'offline');
   if (auctionSyncState === 'online') {
-    pill.textContent = `● Live Sync (${room}) • ${APP_SYNC_VERSION}`;
+    pill.textContent = `● Live Sync (${room}) • ${slotTag} • ${APP_SYNC_VERSION}`;
     pill.classList.add('online');
   } else if (auctionSyncState === 'offline') {
-    pill.textContent = `Offline (${lastSyncError || 'Local Only'}) • ${APP_SYNC_VERSION}`;
+    pill.textContent = `Offline (${lastSyncError || 'Local Only'}) • ${slotTag} • ${APP_SYNC_VERSION}`;
     pill.classList.add('offline');
   } else {
-    pill.textContent = `Connecting… • ${APP_SYNC_VERSION}`;
+    pill.textContent = `Connecting… • ${slotTag} • ${APP_SYNC_VERSION}`;
   }
 }
 
@@ -7164,12 +7171,48 @@ async function syncAuctionBidsFromServer({ silent = false } = {}) {
       if (!silent) showToast(`Auction sync offline (${res.error}). Local bidding still works.`, true);
       return;
     }
+    const prevOffset = serverClockOffsetMs;
     if (Number.isFinite(res.serverNowMs)) {
       serverClockOffsetMs = res.serverNowMs - Date.now();
     }
+    const clockShifted = Math.abs(serverClockOffsetMs - prevOffset) > 2000;
     auctionSyncState = 'online';
     lastSyncError = '';
-    const mergeRes = mergeRemoteAuctionBids(appState, res.rows, localClientId);
+
+    const remoteRows = Array.isArray(res.rows) ? res.rows.slice() : [];
+    const remoteKeys = new Set(
+      remoteRows.map((r) =>
+        makeBidSyncKey(r.lot_id, r.bidder_client_id, r.farm_id, r.amount, r.at_ms)
+      )
+    );
+    // Auto-upload any unsynced local bids for current lots placed by this PC
+    for (const lot of currentAuctionLots) {
+      const localBids = appState.auctions?.bids?.[lot.lotId] || [];
+      for (const b of localBids) {
+        const cid = String(b.clientId || localClientId);
+        if (cid !== localClientId) continue;
+        const fid = String(b.farmId || 'farm-1');
+        const key = makeBidSyncKey(lot.lotId, cid, fid, b.amount, b.atMs);
+        if (remoteKeys.has(key) || inFlightPushKeys.has(key)) continue;
+        inFlightPushKeys.add(key);
+        try {
+          const pushRes = await pushRemoteAuctionBid(roomCode, lot, { ...b, clientId: cid, farmId: fid });
+          if (pushRes.ok) {
+            remoteKeys.add(key);
+            if (pushRes.row) remoteRows.push(pushRes.row);
+          }
+        } finally {
+          inFlightPushKeys.delete(key);
+        }
+      }
+    }
+
+    if (clockShifted) {
+      refreshMarketIfNewSlot();
+      checkAuctionProgress();
+    }
+
+    const mergeRes = mergeRemoteAuctionBids(appState, remoteRows, localClientId);
     let nextState = mergeRes.state;
     const nowMs = getSyncedNowMs();
     const settledRes = settleExpiredAuctions(nextState, nowMs, localClientId);
@@ -7179,13 +7222,15 @@ async function syncAuctionBidsFromServer({ silent = false } = {}) {
       showToast(`Synced live bids for room "${roomCode}"!`);
     }
 
-    if (stateChanged) {
-      saveState(settledRes.state);
-      for (const s of settledRes.settledNow) {
-        if (s.outcome === 'won') {
-          showToast(`Auction won! ${s.title} added to shed for ${fmtMoneyShort(s.finalBid)}!`);
-        } else {
-          showToast(`Auction ended: ${s.title} sold to ${s.winnerName} for ${fmtMoneyShort(s.finalBid)}.`);
+    if (stateChanged || clockShifted) {
+      if (stateChanged) {
+        saveState(settledRes.state);
+        for (const s of settledRes.settledNow) {
+          if (s.outcome === 'won') {
+            showToast(`Auction won! ${s.title} added to shed for ${fmtMoneyShort(s.finalBid)}!`);
+          } else {
+            showToast(`Auction ended: ${s.title} sold to ${s.winnerName} for ${fmtMoneyShort(s.finalBid)}.`);
+          }
         }
       }
       const farm = getActiveFarm(appState);
@@ -7219,7 +7264,8 @@ async function syncAuctionBidsFromServer({ silent = false } = {}) {
 }
 
 function checkAuctionProgress() {
-  const nowMs = Date.now();
+  const localNowMs = Date.now();
+  const nowMs = getSyncedNowMs();
   const nextSlot = getAuctionSlotInfo(new Date(nowMs));
   let needsRender = false;
 
@@ -7245,8 +7291,8 @@ function checkAuctionProgress() {
     }
   }
 
-  if (nowMs - lastAuctionCheckMs >= 10000) {
-    lastAuctionCheckMs = nowMs;
+  if (localNowMs - lastAuctionCheckMs >= 10000) {
+    lastAuctionCheckMs = localNowMs;
     const farm = getActiveFarm(appState);
     const { outbidIds } = getAuctionStatusCounts(farm, nowMs);
     for (const lotId of outbidIds) {
@@ -7265,7 +7311,7 @@ function checkAuctionProgress() {
   }
 
   const pollInterval = activeTab === 'auctions' ? 5000 : 20000;
-  if (nowMs - lastRemoteSyncMs >= pollInterval) {
+  if (localNowMs - lastRemoteSyncMs >= pollInterval) {
     syncAuctionBidsFromServer({ silent: true });
   }
 
@@ -7284,10 +7330,11 @@ function checkAuctionProgress() {
 
 function updateCountdown() {
   refreshMarketIfNewSlot();
+  const syncedNowMs = getSyncedNowMs();
   const label = document.getElementById('marketDateLabel');
   if (label) label.textContent = `${formatReadableDate(todayStr)} • ${currentMarketSlot.label}`;
 
-  const ms = msUntilNext12HourSlot();
+  const ms = msUntilNext12HourSlot(syncedNowMs);
   const totalSec = Math.floor(ms / 1000);
   const hh = String(Math.floor(totalSec / 3600)).padStart(2, '0');
   const mm = String(Math.floor((totalSec % 3600) / 60)).padStart(2, '0');
@@ -7295,7 +7342,7 @@ function updateCountdown() {
   const cd = document.getElementById('marketCountdown');
   if (cd) cd.textContent = `New prices in ${hh}:${mm}:${ss}`;
 
-  const aucMs = msUntilAuctionSlotEnd();
+  const aucMs = msUntilAuctionSlotEnd(syncedNowMs);
   const aucSec = Math.floor(aucMs / 1000);
   const ah = String(Math.floor(aucSec / 3600)).padStart(2, '0');
   const am = String(Math.floor((aucSec % 3600) / 60)).padStart(2, '0');
@@ -7337,7 +7384,7 @@ function renderHeader() {
 
   const auctionBadge = document.getElementById('tabAuctionBadge');
   if (auctionBadge) {
-    const { outbidCount, winningCount } = getAuctionStatusCounts(farm, Date.now());
+    const { outbidCount, winningCount } = getAuctionStatusCounts(farm, getSyncedNowMs());
     auctionBadge.classList.remove('outbid-badge', 'winning-badge');
     if (outbidCount > 0) {
       auctionBadge.textContent = `OUTBID ×${outbidCount}`;
@@ -9053,7 +9100,14 @@ function wireEvents() {
     renderAuctionsTab();
     showToast(`Bid placed: ${fmtMoneyShort(res.bid.amount)} on ${lot.title}!`);
     const room = appState.auctions?.roomCode || AUCTION_SYNC_CONFIG.defaultRoom;
-    const pushRes = await pushRemoteAuctionBid(room, lot, res.bid);
+    const pushKey = makeBidSyncKey(lot.lotId, res.bid.clientId, res.bid.farmId, res.bid.amount, res.bid.atMs);
+    inFlightPushKeys.add(pushKey);
+    let pushRes;
+    try {
+      pushRes = await pushRemoteAuctionBid(room, lot, res.bid);
+    } finally {
+      inFlightPushKeys.delete(pushKey);
+    }
     auctionSyncState = pushRes.ok ? 'online' : 'offline';
     updateAuctionSyncPill();
     if (pushRes.ok) syncAuctionBidsFromServer({ silent: true });
@@ -9079,7 +9133,14 @@ function wireEvents() {
     renderAuctionsTab();
     showToast(`Custom bid placed: ${fmtMoneyShort(res.bid.amount)} on ${lot.title}!`);
     const room = appState.auctions?.roomCode || AUCTION_SYNC_CONFIG.defaultRoom;
-    const pushRes = await pushRemoteAuctionBid(room, lot, res.bid);
+    const pushKey = makeBidSyncKey(lot.lotId, res.bid.clientId, res.bid.farmId, res.bid.amount, res.bid.atMs);
+    inFlightPushKeys.add(pushKey);
+    let pushRes;
+    try {
+      pushRes = await pushRemoteAuctionBid(room, lot, res.bid);
+    } finally {
+      inFlightPushKeys.delete(pushKey);
+    }
     auctionSyncState = pushRes.ok ? 'online' : 'offline';
     updateAuctionSyncPill();
     if (pushRes.ok) syncAuctionBidsFromServer({ silent: true });

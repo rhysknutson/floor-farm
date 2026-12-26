@@ -5,7 +5,7 @@ export const AUCTION_SYNC_CONFIG = {
   roomHeader: 'x-room-code',
 };
 
-export const APP_SYNC_VERSION = 'v13';
+export const APP_SYNC_VERSION = 'v14';
 export const CLIENT_ID_STORAGE_KEY = 'floor-farm-tracker.clientId';
 
 export function normalizeRoomCode(raw) {
