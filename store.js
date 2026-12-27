@@ -12,6 +12,7 @@ import { normalizeRoomCode } from './auction-sync.js';
 
 export const DEFAULT_BUSHELS = 1100;
 export const DEFAULT_BIN_CAPACITY = 5500;
+export const LAND_PRICE_PER_ACRE = 24000;
 export const MIN_BINS = 1;
 export const MAX_BINS = 30;
 export const STORAGE_KEY = 'floor-farm-tracker.v1';
@@ -66,6 +67,7 @@ function createFarm(id, name, startingCash = 0, binCount = 4) {
     id,
     name: String(name || 'Farm').trim() || 'Farm',
     cash: round2(Number.isFinite(Number(startingCash)) ? Number(startingCash) : 0),
+    acres: 0,
     defaultBushels: DEFAULT_BUSHELS,
     bins: createBins(clampedBins, DEFAULT_BIN_CAPACITY),
     equipment: [],
@@ -137,6 +139,7 @@ export function normalizeState(raw) {
       id: String(f.id || `farm-${idx + 1}`),
       name: String(f.name || `Farm ${idx + 1}`).trim() || `Farm ${idx + 1}`,
       cash: round2(Number(f.cash) || 0),
+      acres: Math.max(0, round2(Number(f.acres) || 0)),
       defaultBushels: Math.max(1, Math.round(Number(f.defaultBushels) || DEFAULT_BUSHELS)),
       bins,
       equipment: Array.isArray(f.equipment) ? f.equipment : [],
@@ -413,6 +416,43 @@ export function adjustCash(state, farmId, amount, kind, category = 'Equipment', 
     createdAt: new Date().toISOString(),
     amount: signed,
     category: String(category || (kind === 'add' ? 'Sell Equipment' : 'Buy Equipment')).trim(),
+    note: String(note || '').trim(),
+  };
+  farm.ledger.unshift(entry);
+  return { ok: true, state: next, entry };
+}
+
+export function buyLand(
+  state,
+  farmId,
+  { acres, pricePerAcre = LAND_PRICE_PER_ACRE, dateStr, note = '' }
+) {
+  const cleanAcres = round2(Number(acres));
+  const cleanPrice = round2(Number(pricePerAcre));
+  if (!Number.isFinite(cleanAcres) || cleanAcres <= 0) {
+    return { ok: false, state, error: 'Enter an acre amount greater than 0.' };
+  }
+  if (!Number.isFinite(cleanPrice) || cleanPrice <= 0) {
+    return { ok: false, state, error: 'Price per acre must be greater than $0.' };
+  }
+
+  const next = cloneState(state);
+  const farm = findFarm(next, farmId);
+  if (!farm) return { ok: false, state, error: 'Farm not found.' };
+
+  const totalCost = round2(cleanAcres * cleanPrice);
+  farm.cash = round2(farm.cash - totalCost);
+  farm.acres = round2((Number(farm.acres) || 0) + cleanAcres);
+
+  const entry = {
+    id: makeId('entry'),
+    type: 'land_buy',
+    dateStr: dateStr || getLocalDateStr(),
+    createdAt: new Date().toISOString(),
+    acres: cleanAcres,
+    pricePerAcre: cleanPrice,
+    amount: round2(-totalCost),
+    category: 'Buy Land',
     note: String(note || '').trim(),
   };
   farm.ledger.unshift(entry);
@@ -1320,6 +1360,11 @@ export function deleteLedgerEntry(state, farmId, entryId) {
         const eqIdx = farm.equipment.findIndex((eq) => eq.id === entry.equipmentId);
         if (eqIdx >= 0) farm.equipment.splice(eqIdx, 1);
       }
+      break;
+
+    case 'land_buy':
+      farm.cash = round2(farm.cash - (Number(entry.amount) || 0));
+      farm.acres = round2(Math.max(0, (Number(farm.acres) || 0) - (Number(entry.acres) || 0)));
       break;
 
     case 'equip_add':

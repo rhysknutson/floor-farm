@@ -53,6 +53,8 @@ import {
   deleteFarm,
   setCashBalance,
   adjustCash,
+  LAND_PRICE_PER_ACRE,
+  buyLand,
   buyEquipment,
   sellEquipment,
   getOwnedResalePrice,
@@ -959,4 +961,45 @@ test('multi-computer auctions allow two PCs (even same farmId) to outbid each ot
   assert.equal(settledB.state.auctions.settled[lot.lotId].finalBid, bidB);
   assert.equal(settledB.state.farms[0].cash, 1000000 - bidB);
   assert.equal(settledB.state.farms[0].equipment.length, 1);
+});
+
+test('buyLand deducts $24,000 per acre, tracks owned acres, preserves legacy saves, and supports Undo', () => {
+  assert.equal(LAND_PRICE_PER_ACRE, 24000);
+
+  // Legacy farm without acres normalizes safely to 0
+  const legacyRaw = {
+    version: 1,
+    activeFarmId: 'farm-1',
+    farms: [{ id: 'farm-1', name: 'Old Farm', cash: 5000000, bins: [], equipment: [], ledger: [] }],
+  };
+  let state = normalizeState(legacyRaw);
+  assert.equal(state.farms[0].acres, 0);
+
+  // Invalid acre amounts rejected cleanly
+  assert.equal(buyLand(state, 'farm-1', { acres: 0 }).ok, false);
+  assert.equal(buyLand(state, 'farm-1', { acres: -10 }).ok, false);
+
+  // Buy 160 acres -> -$3,840,000
+  let res = buyLand(state, 'farm-1', { acres: 160, dateStr: '2026-12-27', note: 'North quarter' });
+  assert.equal(res.ok, true);
+  state = res.state;
+  assert.equal(state.farms[0].cash, 5000000 - 3840000);
+  assert.equal(state.farms[0].acres, 160);
+  assert.equal(res.entry.type, 'land_buy');
+  assert.equal(res.entry.amount, -3840000);
+  assert.equal(res.entry.pricePerAcre, 24000);
+
+  // Buy 12.5 acres -> -$300,000
+  res = buyLand(state, 'farm-1', { acres: 12.5, dateStr: '2026-12-27', note: 'Corner strip' });
+  assert.equal(res.ok, true);
+  state = res.state;
+  const secondEntryId = res.entry.id;
+  assert.equal(state.farms[0].cash, 5000000 - 3840000 - 300000);
+  assert.equal(state.farms[0].acres, 172.5);
+
+  // Undo restores cash and owned acres
+  const undo = deleteLedgerEntry(state, 'farm-1', secondEntryId);
+  assert.equal(undo.ok, true);
+  assert.equal(undo.state.farms[0].cash, 5000000 - 3840000);
+  assert.equal(undo.state.farms[0].acres, 160);
 });

@@ -653,6 +653,14 @@ textarea:focus {
   margin-bottom: 16px;
 }
 
+.buy-land-card {
+  margin-bottom: 16px;
+}
+
+.preview-amount.cost-mode {
+  color: var(--red);
+}
+
 .yearly-expense-row {
   display: flex;
   flex-wrap: wrap;
@@ -2479,6 +2487,45 @@ textarea:focus {
           </section>
         </div>
 
+        <!-- Buy Land -->
+        <section id="buyLandCard" class="card buy-land-card">
+          <div class="card-head">
+            <h3>Buy Land</h3>
+            <div class="btn-row">
+              <span id="bankOwnedAcresBadge" class="badge badge-green">0 acres owned</span>
+              <span class="badge badge-amber">$24,000 / acre</span>
+            </div>
+          </div>
+          <p class="muted small">Enter how many acres you are buying. Cost is automatically calculated at $24,000 per acre.</p>
+          <form id="buyLandForm" class="stack-sm">
+            <div class="row-split">
+              <div>
+                <label class="field-label" for="landAcresInput">Acres to Buy</label>
+                <input id="landAcresInput" type="number" min="0.1" step="any" value="160" required />
+                <div class="quick-chips">
+                  <button type="button" class="chip" data-land-acres="40">40</button>
+                  <button type="button" class="chip" data-land-acres="80">80</button>
+                  <button type="button" class="chip active" data-land-acres="160">160</button>
+                  <button type="button" class="chip" data-land-acres="320">320</button>
+                  <button type="button" class="chip" data-land-acres="640">640</button>
+                </div>
+              </div>
+              <div>
+                <label class="field-label" for="landNoteInput">Note (optional)</label>
+                <input id="landNoteInput" type="text" placeholder="e.g. North quarter section" />
+              </div>
+            </div>
+            <div class="preview-box">
+              <div>
+                <div class="preview-title">Land Purchase Cost</div>
+                <div id="landPreviewSub" class="muted small">160 acres @ $24,000/acre</div>
+              </div>
+              <div id="landPreviewAmount" class="preview-amount cost-mode">-$3,840,000.00</div>
+            </div>
+            <button id="btnBuyLand" type="submit" class="btn btn-danger btn-lg">− Buy Land</button>
+          </form>
+        </section>
+
         <!-- Yearly Farm Expenses (Manual) -->
         <section class="card yearly-expense-card">
           <div class="yearly-expense-row">
@@ -2506,7 +2553,7 @@ textarea:focus {
               <button type="button" class="chip" data-filter="elevator">Elevator Sales</button>
               <button type="button" class="chip" data-filter="bins">Home Bins</button>
               <button type="button" class="chip" data-filter="livestock">Logs &amp; Livestock</button>
-              <button type="button" class="chip" data-filter="money">Equipment &amp; Cash</button>
+              <button type="button" class="chip" data-filter="money">Equipment, Land &amp; Cash</button>
             </div>
           </div>
           <div class="table-wrap">
@@ -5196,7 +5243,7 @@ const AUCTION_SYNC_CONFIG = {
   defaultRoom: 'prairie-64',
   roomHeader: 'x-room-code',
 };
-const APP_SYNC_VERSION = 'v15';
+const APP_SYNC_VERSION = 'v16';
 const CLIENT_ID_STORAGE_KEY = 'floor-farm-tracker.clientId';
 function normalizeRoomCode(raw) {
   const cleaned = String(raw || '')
@@ -5301,6 +5348,7 @@ async function pushRemoteAuctionBid(roomCode, lot, bidRecord) {
 // --- store.js ---
 const DEFAULT_BUSHELS = 1100;
 const DEFAULT_BIN_CAPACITY = 5500;
+const LAND_PRICE_PER_ACRE = 24000;
 const MIN_BINS = 1;
 const MAX_BINS = 30;
 const STORAGE_KEY = 'floor-farm-tracker.v1';
@@ -5355,6 +5403,7 @@ function createFarm(id, name, startingCash = 0, binCount = 4) {
     id,
     name: String(name || 'Farm').trim() || 'Farm',
     cash: round2(Number.isFinite(Number(startingCash)) ? Number(startingCash) : 0),
+    acres: 0,
     defaultBushels: DEFAULT_BUSHELS,
     bins: createBins(clampedBins, DEFAULT_BIN_CAPACITY),
     equipment: [],
@@ -5424,6 +5473,7 @@ function normalizeState(raw) {
       id: String(f.id || `farm-${idx + 1}`),
       name: String(f.name || `Farm ${idx + 1}`).trim() || `Farm ${idx + 1}`,
       cash: round2(Number(f.cash) || 0),
+      acres: Math.max(0, round2(Number(f.acres) || 0)),
       defaultBushels: Math.max(1, Math.round(Number(f.defaultBushels) || DEFAULT_BUSHELS)),
       bins,
       equipment: Array.isArray(f.equipment) ? f.equipment : [],
@@ -5693,6 +5743,42 @@ function adjustCash(state, farmId, amount, kind, category = 'Equipment', note = 
     createdAt: new Date().toISOString(),
     amount: signed,
     category: String(category || (kind === 'add' ? 'Sell Equipment' : 'Buy Equipment')).trim(),
+    note: String(note || '').trim(),
+  };
+  farm.ledger.unshift(entry);
+  return { ok: true, state: next, entry };
+}
+function buyLand(
+  state,
+  farmId,
+  { acres, pricePerAcre = LAND_PRICE_PER_ACRE, dateStr, note = '' }
+) {
+  const cleanAcres = round2(Number(acres));
+  const cleanPrice = round2(Number(pricePerAcre));
+  if (!Number.isFinite(cleanAcres) || cleanAcres <= 0) {
+    return { ok: false, state, error: 'Enter an acre amount greater than 0.' };
+  }
+  if (!Number.isFinite(cleanPrice) || cleanPrice <= 0) {
+    return { ok: false, state, error: 'Price per acre must be greater than $0.' };
+  }
+
+  const next = cloneState(state);
+  const farm = findFarm(next, farmId);
+  if (!farm) return { ok: false, state, error: 'Farm not found.' };
+
+  const totalCost = round2(cleanAcres * cleanPrice);
+  farm.cash = round2(farm.cash - totalCost);
+  farm.acres = round2((Number(farm.acres) || 0) + cleanAcres);
+
+  const entry = {
+    id: makeId('entry'),
+    type: 'land_buy',
+    dateStr: dateStr || getLocalDateStr(),
+    createdAt: new Date().toISOString(),
+    acres: cleanAcres,
+    pricePerAcre: cleanPrice,
+    amount: round2(-totalCost),
+    category: 'Buy Land',
     note: String(note || '').trim(),
   };
   farm.ledger.unshift(entry);
@@ -6582,6 +6668,11 @@ function deleteLedgerEntry(state, farmId, entryId) {
       }
       break;
 
+    case 'land_buy':
+      farm.cash = round2(farm.cash - (Number(entry.amount) || 0));
+      farm.acres = round2(Math.max(0, (Number(farm.acres) || 0) - (Number(entry.acres) || 0)));
+      break;
+
     case 'equip_add':
       farm.cash = round2(farm.cash - (Number(entry.amount) || 0));
       if (entry.removedEquipment) {
@@ -6857,6 +6948,12 @@ function fmtMoneyShort(val) {
 
 function fmtBu(val) {
   return Math.round(Number(val) || 0).toLocaleString('en-US');
+}
+
+function fmtAcres(val) {
+  return Number((Number(val) || 0).toFixed(2)).toLocaleString('en-US', {
+    maximumFractionDigits: 2,
+  });
 }
 
 function loadState() {
@@ -7907,9 +8004,34 @@ function renderLivestockTab() {
   }
 }
 
+function updateLandPreview() {
+  const acres = Math.max(0, Number(document.getElementById('landAcresInput')?.value) || 0);
+  const cost = acres * LAND_PRICE_PER_ACRE;
+  const sub = document.getElementById('landPreviewSub');
+  const amt = document.getElementById('landPreviewAmount');
+  const btn = document.getElementById('btnBuyLand');
+  const unit = acres === 1 ? 'acre' : 'acres';
+  if (sub) sub.textContent = `${fmtAcres(acres)} ${unit} @ $${LAND_PRICE_PER_ACRE.toLocaleString('en-US')}/acre`;
+  if (amt) amt.textContent = cost > 0 ? fmtMoney(-cost) : '$0.00';
+  if (btn) {
+    btn.textContent = cost > 0
+      ? `− Buy ${fmtAcres(acres)} ${acres === 1 ? 'Acre' : 'Acres'} (${fmtMoneyShort(-cost)})`
+      : '− Buy Land';
+  }
+  document.querySelectorAll('[data-land-acres]').forEach((chip) => {
+    chip.classList.toggle('active', Number(chip.dataset.landAcres) === acres);
+  });
+}
+
 function renderBankTab() {
   const farm = getActiveFarm(appState);
   document.getElementById('bankBalanceBadge').textContent = fmtMoney(farm.cash);
+  const acresBadge = document.getElementById('bankOwnedAcresBadge');
+  if (acresBadge) {
+    const ownedAcres = Number(farm.acres) || 0;
+    acresBadge.textContent = `${fmtAcres(ownedAcres)} ${ownedAcres === 1 ? 'acre' : 'acres'} owned`;
+  }
+  updateLandPreview();
 
   const cats = CATEGORIES[selectedAdjKind];
   if (!cats.includes(selectedAdjCategory)) selectedAdjCategory = cats[0];
@@ -7948,7 +8070,7 @@ function renderBankTab() {
     if (ledgerFilter === 'elevator') return e.type === 'elevator' || e.type === 'bin_sell';
     if (ledgerFilter === 'bins') return e.type === 'bin_in' || e.type === 'bin_sell';
     if (ledgerFilter === 'livestock') return e.type === 'logs_sell' || e.type === 'beef_sell' || e.type === 'dairy_milk' || e.type === 'dairy_sell';
-    if (ledgerFilter === 'money') return e.type === 'equip_add' || e.type === 'equip_spend' || e.type === 'cash_set';
+    if (ledgerFilter === 'money') return e.type === 'equip_add' || e.type === 'equip_spend' || e.type === 'land_buy' || e.type === 'cash_set';
     return true;
   });
 
@@ -8016,6 +8138,15 @@ function renderBankTab() {
       details = e.note || e.category || 'Added money';
       amtText = fmtMoney(e.amount, true);
       amtClass = 'accent-green';
+    } else if (e.type === 'land_buy') {
+      badgeClass = 'badge badge-red';
+      typeLabel = 'Buy Land';
+      const a = Number(e.acres) || 0;
+      const ppa = Number(e.pricePerAcre || LAND_PRICE_PER_ACRE);
+      details = `${fmtAcres(a)} ${a === 1 ? 'acre' : 'acres'} @ $${ppa.toLocaleString('en-US')}/acre`;
+      if (e.note) details += ` — ${e.note}`;
+      amtText = fmtMoney(e.amount);
+      amtClass = 'error-text';
     } else if (e.type === 'equip_spend') {
       badgeClass = 'badge badge-red';
       details = e.note || e.category || 'Spent money';
@@ -9172,6 +9303,31 @@ function wireEvents() {
   });
 
   // Bank & Equipment tab
+  document.getElementById('landAcresInput')?.addEventListener('input', updateLandPreview);
+  document.querySelectorAll('[data-land-acres]').forEach((chip) => {
+    chip.addEventListener('click', () => {
+      const inp = document.getElementById('landAcresInput');
+      if (inp) inp.value = chip.dataset.landAcres;
+      updateLandPreview();
+    });
+  });
+  document.getElementById('buyLandForm')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const farm = getActiveFarm(appState);
+    const acres = Number(document.getElementById('landAcresInput').value);
+    const note = document.getElementById('landNoteInput').value;
+    const res = buyLand(appState, farm.id, { acres, dateStr: todayStr, note });
+    if (!res.ok) {
+      showToast(res.error, true);
+      return;
+    }
+    saveState(res.state);
+    document.getElementById('landNoteInput').value = '';
+    renderAll();
+    const a = res.entry.acres;
+    showToast(`Bought ${fmtAcres(a)} ${a === 1 ? 'acre' : 'acres'} for ${fmtMoney(Math.abs(res.entry.amount))}!`);
+  });
+
   document.getElementById('btnYearlyExpenses')?.addEventListener('click', () => {
     const farm = getActiveFarm(appState);
     const res = adjustCash(

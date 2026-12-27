@@ -645,6 +645,14 @@ textarea:focus {
   margin-bottom: 16px;
 }
 
+.buy-land-card {
+  margin-bottom: 16px;
+}
+
+.preview-amount.cost-mode {
+  color: var(--red);
+}
+
 .yearly-expense-row {
   display: flex;
   flex-wrap: wrap;
